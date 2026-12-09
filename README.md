@@ -1,0 +1,104 @@
+# Weather Magnet
+
+Battery-powered e-ink fridge magnet showing outdoor weather, indoor temperature and a
+5-day forecast. Runs on the **Elecrow CrowPanel ESP32-S3 2.13" E-Paper** (DIE01021S).
+
+![screen](docs/screen.png)
+
+<img src="docs/setup-page.png" width="300" alt="setup page">
+
+- Outdoor temperature, conditions, today's high/low and chance of rain/snow (big, left)
+- Indoor temperature and humidity from an AHT20 (big, left bottom)
+- 5-day forecast (right column)
+- Battery level icon, with a **LOW BATTERY** banner below your chosen % and a
+  "Please charge" screen when nearly empty (updates pause to protect the cell)
+- Weather from [Open-Meteo](https://open-meteo.com) (free, no API key)
+- Deep sleep between updates; optional quiet hours (e.g. no updates overnight)
+- Setup web page (Wi-Fi, location, units, refresh interval, updates)
+- Over-the-air updates from this repo's GitHub Releases
+
+## Hardware
+
+| Part | Notes |
+|---|---|
+| CrowPanel ESP32-S3 2.13" E-Paper | the board |
+| 503450 LiPo (1000 mAh) | to the board's BAT socket (SH1.0 2-pin, check polarity) |
+| AHT20 module | indoor temp/humidity |
+| MAX17048 LiPo fuel gauge module | **needed for the battery %**: the board doesn't connect the battery to any ESP32 pin |
+
+Both modules share the board's **GPIO_D** 4-pin connector (I2C):
+
+| GPIO_D pin | AHT20 | MAX17048 |
+|---|---|---|
+| GND | GND | GND |
+| 3V3 | VIN | VIN/VCC |
+| IO41 | SDA | SDA |
+| IO40 | SCL | SCL |
+
+The MAX17048 also needs its **BAT+ / BAT-** pads connected across the battery (in
+parallel with the lead going to the board). If SDA and SCL are swapped, the firmware
+notices and swaps them automatically.
+
+## First flash
+
+1. Install [PlatformIO](https://platformio.org/) (VS Code extension or `pip install platformio`).
+2. Plug the board in over USB-C and run:
+   ```
+   pio run -t upload
+   pio device monitor      # optional: watch the log
+   ```
+3. On first boot the screen shows **SETUP MODE**.
+
+## Setup mode
+
+- First boot (no Wi-Fi/location saved), or **hold MENU for 10 seconds**. After about a
+  second the screen says "Keep holding…", then switches to setup mode.
+- Join the Wi-Fi hotspot shown on screen (`WeatherMagnet-XXXX`); the setup page opens
+  automatically, or browse to `http://192.168.4.1`. If the magnet is already on your home
+  Wi-Fi you can also use the IP shown on screen or `http://weathermagnet.local`.
+- Pick your network → **Connect now** → search your city → adjust settings → **Save & finish**.
+- The magnet stays awake (LED on) until you press **Save & finish**, then goes back to
+  normal mode. **Exit without saving** also returns to normal mode.
+- A short press of MENU while it's asleep just refreshes the screen right away.
+
+## Releasing updates
+
+The workflow in `.github/workflows/build.yml` builds on every push. To publish an update:
+
+```
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+GitHub Actions builds `firmware.bin` with that version number baked in and attaches it
+to a Release. Magnets with **automatic updates** turned on check once a day (only when
+the battery is above 25% or charging) and install newer releases. You can also press
+**Check for update** in the setup page, or upload a `.bin` file there by hand.
+
+Builds from GitHub already know which repo they came from. For a magnet you flashed
+from your computer, enter `owner/repo` under **Updates** in the setup page. A private
+repo also needs a fine-grained token with read access to Contents.
+
+## Notes
+
+- Use version tags like `v1.2.3`. A release only installs if its number is higher.
+- HTTPS certificates aren't verified (GitHub API, firmware download). That keeps the
+  updater working when GitHub rotates certificates. To tighten it, embed root CAs and
+  replace `setInsecure()` in `src/updater.cpp`.
+- Weather requests use plain HTTP to Open-Meteo (faster and less battery; no secrets sent).
+- Battery life: roughly 3–5 months on 1000 mAh at a 30-minute interval with quiet
+  hours, depending on how much the board draws while asleep.
+- The setup hotspot is open (no password) and only runs while you're in setup mode.
+
+## Code layout
+
+| File | What it does |
+|---|---|
+| `src/main.cpp` | wake → sensors → weather → daily update check → draw → sleep; MENU hold |
+| `src/portal.cpp`, `src/web_page.h` | setup-mode hotspot, captive portal, web page and API |
+| `src/display.cpp`, `src/icons.cpp` | screen layouts and drawn weather icons |
+| `src/epd.cpp` | SSD1680 e-paper driver (init sequence from Elecrow's firmware) |
+| `src/weather.cpp` | Open-Meteo forecast and city search |
+| `src/sensors.cpp` | AHT20 + MAX17048 |
+| `src/updater.cpp` | GitHub Releases check + OTA install |
+| `src/settings.cpp` | settings saved in flash (Preferences) |
