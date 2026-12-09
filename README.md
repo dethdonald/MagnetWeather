@@ -10,8 +10,8 @@ Battery-powered e-ink fridge magnet showing outdoor weather, indoor temperature 
 - Outdoor temperature, conditions, today's high/low and chance of rain/snow (big, left)
 - Indoor temperature and humidity from an AHT20 (big, left bottom)
 - 5-day forecast (right column)
-- Battery level icon, with a **LOW BATTERY** banner below your chosen % and a
-  "Please charge" screen when nearly empty (updates pause to protect the cell)
+- **Charge warning** a set number of days (default 7) before the battery is expected
+  to run out, e.g. "CHARGE SOON - ~5 DAYS LEFT"
 - Weather from [Open-Meteo](https://open-meteo.com) (free, no API key)
 - Deep sleep between updates; optional quiet hours (e.g. no updates overnight)
 - Setup web page (Wi-Fi, location, units, refresh interval, updates)
@@ -24,7 +24,7 @@ Battery-powered e-ink fridge magnet showing outdoor weather, indoor temperature 
 | CrowPanel ESP32-S3 2.13" E-Paper | the board |
 | 503450 LiPo (1000 mAh) | to the board's BAT socket (SH1.0 2-pin, check polarity) |
 | AHT20 module | indoor temp/humidity |
-| MAX17048 LiPo fuel gauge module | **needed for the battery %**: the board doesn't connect the battery to any ESP32 pin |
+| MAX17048 LiPo fuel gauge module | *optional*: measures the battery for accurate warnings (the board doesn't connect the battery to any ESP32 pin) |
 
 Both modules share the board's **GPIO_D** 4-pin connector (I2C):
 
@@ -51,15 +51,33 @@ notices and swaps them automatically.
 
 ## Setup mode
 
-- First boot (no Wi-Fi/location saved), or **hold MENU for 10 seconds**. After about a
-  second the screen says "Keep holding…", then switches to setup mode.
+- First boot (no Wi-Fi/location saved), or **press the side wheel in and hold it for
+  10 seconds** (it's the only button you can reach in the case; MENU/EXIT face the
+  battery). After about a second the screen says "Keep holding…", then switches to setup mode.
 - Join the Wi-Fi hotspot shown on screen (`WeatherMagnet-XXXX`); the setup page opens
   automatically, or browse to `http://192.168.4.1`. If the magnet is already on your home
   Wi-Fi you can also use the IP shown on screen or `http://weathermagnet.local`.
 - Pick your network → **Connect now** → search your city → adjust settings → **Save & finish**.
 - The magnet stays awake (LED on) until you press **Save & finish**, then goes back to
   normal mode. **Exit without saving** also returns to normal mode.
-- A short press of MENU while it's asleep just refreshes the screen right away.
+- A short press of the wheel while it's asleep just refreshes the screen right away.
+
+## Charge warning
+
+The screen shows **CHARGE SOON - ~N DAYS LEFT** when the battery is expected to run out
+within the number of days set on the setup page (default 7), and **CHARGE NOW** inside
+the last day.
+
+- **With a MAX17048:** the estimate comes from the measured % and how fast it has been
+  dropping. Charging is detected automatically.
+- **Without one:** the magnet counts the charge it uses (time awake on Wi-Fi plus time
+  asleep) against the battery capacity you enter. After two days it switches to your
+  real average use. The count restarts when:
+  - the board powers up from a flat or disconnected battery,
+  - you press **I just charged the battery** on the setup page, or
+  - you press the wheel once while the warning is showing.
+- For better estimates without a gauge, measure the current while asleep with a
+  multimeter and enter it under Battery → Advanced (default 150 µA).
 
 ## Releasing updates
 

@@ -7,7 +7,6 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 #include "icons.h"
 
 static const uint16_t BLK = 1, WHT = 0;
@@ -57,18 +56,6 @@ static int bigTemp(Adafruit_GFX &g, const GFXfont *f, int x, int baseline, int v
   return dx + degR + 1;
 }
 
-static void formatClock(char *buf, size_t n, time_t local, bool clock24) {
-  struct tm tmv;
-  gmtime_r(&local, &tmv);
-  if (clock24) {
-    snprintf(buf, n, "%02d:%02d", tmv.tm_hour, tmv.tm_min);
-  } else {
-    int h = tmv.tm_hour % 12;
-    if (h == 0) h = 12;
-    snprintf(buf, n, "%d:%02d%s", h, tmv.tm_min, tmv.tm_hour < 12 ? "am" : "pm");
-  }
-}
-
 void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
   g.fillScreen(WHT);
   static const WeatherData kEmpty{};
@@ -85,11 +72,9 @@ void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
     if (comma) *comma = 0;
     tiny(g, 3, 2, place);
   }
-  if (haveWx) {
-    char clk[12];
-    formatClock(clk, sizeof clk, (time_t)w.fetchedAt + w.utcOffset, s.clock24);
-    snprintf(buf, sizeof buf, "%s%s", s.stale ? "! " : "", clk);
-    tiny(g, SPLIT_X - 4 - tinyWidth(buf), 2, buf);
+  if (haveWx && s.stale) {
+    const char *off = "offline";
+    tiny(g, SPLIT_X - 4 - tinyWidth(off), 2, off);
   }
 
   // ---- outdoor (prominent) ----
@@ -143,35 +128,28 @@ void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
     text(g, &FreeSans9pt7b, 40, 106, "No sensor");
   }
 
-  // ---- right column: battery + 5 days ----
+  // ---- right column: 5 days ----
   g.drawFastVLine(SPLIT_X - 2, 4, 114, BLK);
   int bx = SPLIT_X + 4;
-  drawBattery(g, bx, 2, s.battery.percent, s.battery.present, s.battery.charging);
-  if (s.battery.present) {
-    snprintf(buf, sizeof buf, "%d%%", (int)lroundf(s.battery.percent));
-    tiny(g, bx + 28, 4, buf);
-  }
-
   if (haveWx) {
-    const int top = 17, rowH = 21;
+    const int top = 1, rowH = 24;
     for (int i = 1; i < FORECAST_DAYS; i++) {
       int y = top + (i - 1) * rowH;
-      tiny(g, bx, y + 7, kDays[w.wday[i] % 7]);
-      drawWeatherIcon(g, w.dcode[i], true, bx + 20, y + 1, 19);
+      tiny(g, bx, y + 8, kDays[w.wday[i] % 7]);
+      drawWeatherIcon(g, w.dcode[i], true, bx + 22, y + 2, 20);
       snprintf(buf, sizeof buf, "%d", roundTemp(w.hi[i]));
-      tiny(g, 249 - tinyWidth(buf), y + 2, buf);
+      tiny(g, 249 - tinyWidth(buf), y + 3, buf);
       snprintf(buf, sizeof buf, "%d", roundTemp(w.lo[i]));
-      tiny(g, 249 - tinyWidth(buf), y + 12, buf);
+      tiny(g, 249 - tinyWidth(buf), y + 13, buf);
       if (i < FORECAST_DAYS - 1)
         for (int x = bx; x < 249; x += 3) g.drawPixel(x, y + rowH - 1, BLK);
     }
   }
 
-  // ---- low battery banner ----
-  if (s.lowBattery) {
-    const char *msg = "LOW BATTERY - CHARGE ME";
+  // ---- charge warning banner ----
+  if (s.warning) {
     g.fillRect(0, 113, SPLIT_X - 3, 9, BLK);
-    tiny(g, (SPLIT_X - 3 - tinyWidth(msg)) / 2, 114, msg, WHT);
+    tiny(g, (SPLIT_X - 3 - tinyWidth(s.warning)) / 2, 114, s.warning, WHT);
   }
 }
 

@@ -15,12 +15,13 @@ struct Settings {
   float lat = NAN;
   float lon = NAN;
   bool fahrenheit = true;
-  bool clock24 = false;
   uint16_t intervalMin = 30;   // weather refresh interval
   int8_t quietStart = 23;      // local hour, -1 = off
   int8_t quietEnd = 6;
   float indoorOffset = 0.0f;   // added to the indoor reading (in display units)
-  uint8_t lowBattPct = 15;     // warning threshold
+  uint8_t warnDays = 7;        // show the charge warning this many days before empty
+  uint16_t battMah = 1000;     // battery capacity
+  uint16_t sleepUa = 150;      // board current while asleep (measure it to improve estimates)
   String githubRepo;           // "owner/repo"
   String githubToken;          // only needed for private repos
   bool autoUpdate = true;

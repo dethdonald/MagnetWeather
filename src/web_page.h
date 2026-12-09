@@ -49,20 +49,27 @@ a{color:var(--acc)}
 </section>
 
 <section><h2>Display</h2>
-<div class="row">
-<div><label>Units</label><select id="units"><option value="F">°F, mph</option><option value="C">°C, km/h</option></select></div>
-<div><label>Clock</label><select id="clock"><option value="12">12-hour</option><option value="24">24-hour</option></select></div>
-</div>
+<label>Units</label><select id="units"><option value="F">°F, mph</option><option value="C">°C, km/h</option></select>
 <label>Update every</label>
 <select id="interval"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="180">3 hours</option></select>
 <div class="row">
 <div><label>Pause updates from</label><select id="qs"></select></div>
 <div><label>until</label><select id="qe"></select></div>
 </div>
+<label>Indoor temp correction (°)</label><input id="inoff" type="number" step="0.5">
+</section>
+
+<section><h2>Battery</h2>
+<div id="battNow" style="font-size:15px">…</div>
 <div class="row">
-<div><label>Indoor temp correction (°)</label><input id="inoff" type="number" step="0.5"></div>
-<div><label>Low battery warning at (%)</label><input id="lowb" type="number" min="5" max="50"></div>
+<div><label>Warn days before empty</label><input id="warnd" type="number" min="1" max="30"></div>
+<div><label>Capacity (mAh)</label><input id="mah" type="number" min="100" max="10000" step="50"></div>
 </div>
+<details><summary style="margin-top:10px;font-size:14px;color:var(--mut)">Advanced</summary>
+<label>Current while asleep (µA): measure it with a multimeter for better estimates</label><input id="slpua" type="number" min="5" max="5000">
+</details>
+<button onclick="charged()" style="margin-top:10px">I just charged the battery</button>
+<div class="msg" id="battMsg"></div>
 </section>
 
 <section><h2>Updates</h2>
@@ -94,15 +101,18 @@ async function load(){
  $('ssid').value=s.ssid;$('passHint').textContent=s.hasPass?'(saved)':'';
  $('placeNow').textContent=s.place||(s.lat!=null?s.lat+', '+s.lon:'not set');
  if(s.lat!=null){$('lat').value=s.lat;$('lon').value=s.lon}
- $('units').value=s.fahrenheit?'F':'C';$('clock').value=s.clock24?'24':'12';
+ $('units').value=s.fahrenheit?'F':'C';
  $('interval').value=s.interval;$('qs').value=s.quietStart;$('qe').value=s.quietEnd;
- $('inoff').value=s.indoorOffset;$('lowb').value=s.lowBatt;
+ $('inoff').value=s.indoorOffset;$('warnd').value=s.warnDays;$('mah').value=s.battMah;$('slpua').value=s.sleepUa;
  $('repo').value=s.repo;$('tokHint').textContent=s.hasToken?'(saved)':'';$('autoup').checked=s.autoUpdate;
  showStatus();scan();
 }
 function showStatus(){
  const b=st.battery,i=st.indoor;
- $('stat').innerHTML=`<span>Battery</span><b>${b.present?Math.round(b.percent)+'%'+(b.charging?' ⚡':''):'no gauge'}</b>
+ const days=b.daysLeft!=null?(b.daysLeft>=1?'~'+Math.round(b.daysLeft)+' days left':'less than a day left'):'unknown';
+ $('battNow').innerHTML=b.present?`<b>${Math.round(b.percent)}%</b>${b.charging?' (charging)':''} · ${days} <span style="color:var(--mut)">(measured)</span>`
+  :`<b>${days}</b> <span style="color:var(--mut)">(estimated from use since the last charge)</span>`;
+ $('stat').innerHTML=`<span>Battery</span><b>${b.present?Math.round(b.percent)+'% · ':''}${days}</b>
  <span>Indoor</span><b>${i.ok?i.temp+'° / '+i.hum+'%':'no sensor'}</b>
  <span>Home Wi-Fi</span><b>${st.staConnected?'connected ('+esc(st.staIp)+')':'not connected'}</b>
  <span>Hotspot</span><b>${esc(st.apName)}</b>`;
@@ -151,9 +161,9 @@ $('upForm').onsubmit=async e=>{e.preventDefault();const f=$('fw').files[0];if(!f
  const r=await fetch('/update',{method:'POST',body:fd});$('updMsg').textContent=await r.text()};
 function collect(){
  const lat=parseFloat($('lat').value),lon=parseFloat($('lon').value);
- const b={ssid:$('ssid').value,pass:$('pass').value,fahrenheit:$('units').value=='F',clock24:$('clock').value=='24',
+ const b={ssid:$('ssid').value,pass:$('pass').value,fahrenheit:$('units').value=='F',
  interval:+$('interval').value,quietStart:+$('qs').value,quietEnd:+$('qe').value,indoorOffset:+$('inoff').value||0,
- lowBatt:+$('lowb').value||15,repo:$('repo').value.trim(),tok:$('tok').value,autoUpdate:$('autoup').checked};
+ warnDays:+$('warnd').value||7,battMah:+$('mah').value||1000,sleepUa:+$('slpua').value||150,repo:$('repo').value.trim(),tok:$('tok').value,autoUpdate:$('autoup').checked};
  if(pick){b.place=pick.name;if(!pick.pending){b.lat=+pick.lat;b.lon=+pick.lon}else{b.lat=null;b.lon=null}}
  else if(!isNaN(lat)&&!isNaN(lon)){b.lat=lat;b.lon=lon}
  return b}
@@ -166,6 +176,7 @@ async function save(){
  $('saveMsg').textContent=r.ok?'Saved! The magnet is returning to normal mode - you can close this page.':(r.error||'Save failed');
  $('saveMsg').className='msg '+(r.ok?'ok':'bad');if(!r.ok)$('saveBtn').disabled=false;
 }
+async function charged(){const r=await post('/api/battery/charged');$('battMsg').textContent=r.ok?'Done - the countdown starts again from a full battery.':(r.error||'Failed');$('battMsg').className='msg '+(r.ok?'ok':'bad');refresh().catch(()=>{})}
 async function exitNoSave(){if(!confirm('Leave setup without saving changes?'))return;const r=await post('/api/exit');$('saveMsg').textContent=r.ok?'Leaving setup mode…':r.error;$('saveMsg').className='msg '+(r.ok?'ok':'bad')}
 load();setInterval(()=>refresh().catch(()=>{}),15000);
 </script></body></html>)rawliteral";

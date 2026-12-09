@@ -6,11 +6,9 @@
 struct ScreenState {
   const WeatherData *wx;   // may be invalid (no data yet)
   IndoorReading indoor;
-  BatteryReading battery;
   const char *place;
   bool stale;              // last fetch failed; showing cached data
-  bool lowBattery;
-  bool clock24;
+  const char *warning;     // charge warning banner text, or nullptr
   bool fahrenheit;
   float indoorOffset;      // display units
 };
