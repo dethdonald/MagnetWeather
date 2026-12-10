@@ -6,7 +6,6 @@
 struct ScreenState {
   const WeatherData *wx;   // may be invalid (no data yet)
   IndoorReading indoor;
-  const char *place;
   bool stale;              // last fetch failed; showing cached data
   const char *warning;     // charge warning banner text, or nullptr
   bool fahrenheit;

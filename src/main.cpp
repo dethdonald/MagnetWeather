@@ -239,8 +239,8 @@ void setup() {
   char warn[32] = "";
   if (est.known && est.daysLeft <= settings.warnDays) {
     int d = (int)floorf(est.daysLeft);
-    if (d < 1) snprintf(warn, sizeof warn, "CHARGE NOW - ALMOST EMPTY");
-    else snprintf(warn, sizeof warn, "CHARGE SOON - ~%d DAY%s LEFT", d, d == 1 ? "" : "S");
+    if (d < 1) snprintf(warn, sizeof warn, "Charge me now!");
+    else snprintf(warn, sizeof warn, "Charge me in ~%d day%s", d, d == 1 ? "" : "s");
   }
   rtcWarningShown = warn[0] != 0;
   Serial.printf("[batt] %s estimate: %.1f days left (%.0f%%)\n", est.fromGauge ? "gauge" : "usage",
@@ -249,7 +249,6 @@ void setup() {
   ScreenState s{};
   s.wx = &rtcWx;
   s.indoor = indoor;
-  s.place = settings.place.c_str();
   s.stale = !ok;
   s.warning = rtcWarningShown ? warn : nullptr;
   s.fahrenheit = settings.fahrenheit;

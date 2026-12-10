@@ -11,7 +11,8 @@ Battery-powered e-ink fridge magnet showing outdoor weather, indoor temperature 
 - Indoor temperature and humidity from an AHT20 (big, left bottom)
 - 5-day forecast (right column)
 - **Charge warning** a set number of days (default 7) before the battery is expected
-  to run out, e.g. "CHARGE SOON - ~5 DAYS LEFT"
+  to run out, e.g. "Charge me in ~5 days"
+- Hand-drawn weather icons and handwritten fonts (Gaegu + Comic Neue)
 - Weather from [Open-Meteo](https://open-meteo.com) (free, no API key)
 - Deep sleep between updates; optional quiet hours (e.g. no updates overnight)
 - Setup web page (Wi-Fi, location, units, refresh interval, updates)
@@ -64,9 +65,9 @@ notices and swaps them automatically.
 
 ## Charge warning
 
-The screen shows **CHARGE SOON - ~N DAYS LEFT** when the battery is expected to run out
-within the number of days set on the setup page (default 7), and **CHARGE NOW** inside
-the last day.
+The screen shows **Charge me in ~N days** when the battery is expected to run out
+within the number of days set on the setup page (default 7), and **Charge me now!**
+inside the last day.
 
 - **With a MAX17048:** the estimate comes from the measured % and how fast it has been
   dropping. Charging is detected automatically.
@@ -108,13 +109,24 @@ repo also needs a fine-grained token with read access to Contents.
   hours, depending on how much the board draws while asleep.
 - The setup hotspot is open (no password) and only runs while you're in setup mode.
 
+## Icons and fonts
+
+- **Icons** are hand-drawn PNGs in `assets/icons/`: `<name>_44.png` (current conditions)
+  and `<name>_20.png` (5-day column), 1-bit black on white. After editing one, run
+  `python3 tools/png2icons.py` to regenerate `src/icon_bitmaps.h`, then commit both.
+- **Fonts** are made from the TTFs in `fonts/` by `sh tools/make_fonts.sh` (needs
+  `pip install pillow`): Gaegu for the left side and message screens, Comic Neue for the
+  5-day column. Both are under the SIL Open Font License (`fonts/OFL-*.txt`).
+
 ## Code layout
 
 | File | What it does |
 |---|---|
-| `src/main.cpp` | wake → sensors → weather → daily update check → draw → sleep; MENU hold |
+| `src/main.cpp` | wake → sensors → weather → daily update check → draw → sleep; wheel hold |
 | `src/portal.cpp`, `src/web_page.h` | setup-mode hotspot, captive portal, web page and API |
-| `src/display.cpp`, `src/icons.cpp` | screen layouts and drawn weather icons |
+| `src/display.cpp`, `src/icons.cpp` | screen layouts; draws the icon bitmaps |
+| `src/battlife.cpp` | days-of-battery-left estimate for the charge warning |
+| `src/fonts/`, `src/icon_bitmaps.h` | generated from `fonts/` and `assets/icons/` (see above) |
 | `src/epd.cpp` | SSD1680 e-paper driver (init sequence from Elecrow's firmware) |
 | `src/weather.cpp` | Open-Meteo forecast and city search |
 | `src/sensors.cpp` | AHT20 + MAX17048 |
