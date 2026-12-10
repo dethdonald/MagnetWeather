@@ -12,17 +12,20 @@ void settingsLoad() {
   settings.lat = prefs.getFloat("lat", NAN);
   settings.lon = prefs.getFloat("lon", NAN);
   settings.fahrenheit = prefs.getBool("degF", true);
-  settings.clock24 = prefs.getBool("c24", false);
   settings.intervalMin = prefs.getUShort("intv", 30);
   settings.quietStart = prefs.getChar("qs", 23);
   settings.quietEnd = prefs.getChar("qe", 6);
   settings.indoorOffset = prefs.getFloat("inoff", 0.0f);
-  settings.lowBattPct = prefs.getUChar("lowb", 15);
+  settings.warnDays = prefs.getUChar("warnd", 7);
+  settings.battMah = prefs.getUShort("mah", 1000);
+  settings.sleepUa = prefs.getUShort("slpua", 150);
   settings.githubRepo = prefs.getString("repo", DEFAULT_GITHUB_REPO);
   settings.githubToken = prefs.getString("tok", "");
   settings.autoUpdate = prefs.getBool("autoup", true);
   prefs.end();
   if (settings.intervalMin < 10) settings.intervalMin = 10;
+  if (settings.battMah < 100) settings.battMah = 100;
+  if (settings.sleepUa < 5) settings.sleepUa = 5;
 }
 
 void settingsSave() {
@@ -33,12 +36,13 @@ void settingsSave() {
   prefs.putFloat("lat", settings.lat);
   prefs.putFloat("lon", settings.lon);
   prefs.putBool("degF", settings.fahrenheit);
-  prefs.putBool("c24", settings.clock24);
   prefs.putUShort("intv", settings.intervalMin);
   prefs.putChar("qs", settings.quietStart);
   prefs.putChar("qe", settings.quietEnd);
   prefs.putFloat("inoff", settings.indoorOffset);
-  prefs.putUChar("lowb", settings.lowBattPct);
+  prefs.putUChar("warnd", settings.warnDays);
+  prefs.putUShort("mah", settings.battMah);
+  prefs.putUShort("slpua", settings.sleepUa);
   prefs.putString("repo", settings.githubRepo);
   prefs.putString("tok", settings.githubToken);
   prefs.putBool("autoup", settings.autoUpdate);

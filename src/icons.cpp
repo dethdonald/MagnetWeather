@@ -1,5 +1,6 @@
 #include "icons.h"
 #include <math.h>
+#include "icon_bitmaps.h"
 
 static const uint16_t BLK = 1, WHT = 0;
 
@@ -63,8 +64,33 @@ static void flake(Adafruit_GFX &g, int cx, int cy, int r) {
   g.drawLine(cx - r + 1, cy + r - 1, cx + r - 1, cy - r + 1, BLK);
 }
 
+// Hand-drawn bitmaps from assets/icons/ (44 px and 20 px)
+static const uint8_t *bitmapFor(IconKind k, bool day, int s) {
+  bool big = s == 44;
+  switch (k) {
+    case I_CLEAR:   return big ? (day ? ICON_CLEAR_DAY_44 : ICON_CLEAR_NIGHT_44) : ICON_CLEAR_DAY_20;
+    case I_PARTLY:  return big ? (day ? ICON_PARTLY_DAY_44 : ICON_PARTLY_NIGHT_44) : ICON_PARTLY_DAY_20;
+    case I_CLOUDY:  return big ? ICON_CLOUDY_44 : ICON_CLOUDY_20;
+    case I_FOG:     return big ? ICON_FOG_44 : ICON_FOG_20;
+    case I_DRIZZLE: return big ? ICON_DRIZZLE_44 : ICON_DRIZZLE_20;
+    case I_RAIN:    return big ? ICON_RAIN_44 : ICON_RAIN_20;
+    case I_FREEZE:  return big ? ICON_FREEZING_44 : ICON_FREEZING_20;
+    case I_SNOW:    return big ? ICON_SNOW_44 : ICON_SNOW_20;
+    case I_STORM:   return big ? ICON_STORM_44 : ICON_STORM_20;
+  }
+  return nullptr;
+}
+
 void drawWeatherIcon(Adafruit_GFX &g, int code, bool day, int x, int y, int s) {
   IconKind k = kindFor(code);
+  if (s == 44 || s == 20) {
+    const uint8_t *bmp = bitmapFor(k, day, s);
+    if (bmp) {
+      g.drawBitmap(x, y, bmp, s, s, BLK);
+      return;
+    }
+  }
+  // Fallback for other sizes: simple drawn icons
   float S = s;
   int t = s >= 30 ? 2 : 1;
   switch (k) {
@@ -120,13 +146,9 @@ void drawWeatherIcon(Adafruit_GFX &g, int code, bool day, int x, int y, int s) {
   }
 }
 
-void drawHouse(Adafruit_GFX &g, int x, int y, int s) {
-  int roofH = s * 0.45f;
-  g.fillTriangle(x + s / 2, y, x - 1, y + roofH, x + s, y + roofH, BLK);
-  g.fillTriangle(x + s / 2, y + 3, x + 3, y + roofH, x + s - 3, y + roofH, WHT);
-  g.fillRect(x + s * 0.15f, y + roofH, s * 0.7f, s - roofH, BLK);
-  g.fillRect(x + s * 0.15f + 2, y + roofH, s * 0.7f - 4, s - roofH - 2, WHT);
-  g.fillRect(x + s * 0.42f, y + s * 0.66f, s * 0.18f, s * 0.34f, BLK);  // door
+// Hand-drawn house from assets/graphics/ (size is fixed by the bitmap)
+void drawHouse(Adafruit_GFX &g, int x, int y, int) {
+  g.drawBitmap(x, y, GFX_HOUSE, GFX_HOUSE_W, GFX_HOUSE_H, BLK);
 }
 
 void drawDrop(Adafruit_GFX &g, int x, int y, int h) {

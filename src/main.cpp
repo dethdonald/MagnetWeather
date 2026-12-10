@@ -2,13 +2,15 @@
 //
 // Normal mode: wake -> read sensors -> fetch weather -> (daily) check GitHub for
 // updates -> draw -> deep sleep until the next refresh.
-// Setup mode: hold MENU for 10 s (or first boot) -> hotspot + web page, stays awake
+// Setup mode: hold the side wheel pressed in for 10 s (or first boot) -> hotspot + web page, stays awake
 // until "Save & finish".
 #include <Arduino.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <time.h>
+#include "battlife.h"
 #include "display.h"
 #include "epd.h"
 #include "net.h"
@@ -31,6 +33,7 @@ RTC_DATA_ATTR static uint32_t rtcRefreshes = 0;
 RTC_DATA_ATTR static uint32_t rtcLastUpdateCheck = 0;
 RTC_DATA_ATTR static uint8_t rtcFailStreak = 0;
 RTC_DATA_ATTR static bool rtcChargeScreenShown = false;
+RTC_DATA_ATTR static bool rtcWarningShown = false;
 
 [[noreturn]] static void sleepFor(uint32_t seconds);
 
@@ -53,13 +56,13 @@ static void startSafetyTimer() {
 
 enum Press { PRESS_NONE, PRESS_SHORT, PRESS_SETUP };
 
-// Called right after a button wake (or at power-on with MENU held).
-static Press checkMenuHold() {
-  pinMode(PIN_BTN_MENU, INPUT_PULLUP);
-  if (digitalRead(PIN_BTN_MENU) == HIGH) return PRESS_SHORT;
+// Called right after a wheel-press wake (or at power-on with the wheel held in).
+static Press checkWheelHold() {
+  pinMode(PIN_BTN_WAKE, INPUT_PULLUP);
+  if (digitalRead(PIN_BTN_WAKE) == HIGH) return PRESS_SHORT;
   uint32_t t0 = millis();
   bool hinted = false;
-  while (digitalRead(PIN_BTN_MENU) == LOW) {
+  while (digitalRead(PIN_BTN_WAKE) == LOW) {
     uint32_t held = millis() - t0;
     if (!hinted && held > 1200) {
       hinted = true;
@@ -107,6 +110,7 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
 }
 
 [[noreturn]] static void sleepFor(uint32_t seconds) {
+  battlifeAccount(millis(), seconds);
   epd.powerOff();
   wifiOff();
   Serial.printf("[main] sleeping %u s\n", seconds);
@@ -119,16 +123,17 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
   gpio_hold_en((gpio_num_t)PIN_EPD_POWER);
   gpio_hold_en((gpio_num_t)PIN_LED);
   gpio_deep_sleep_hold_en();
-  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BTN_MENU, 0);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BTN_WAKE, 0);
   if (seconds > 0) esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
   esp_deep_sleep_start();
 }
 
-static bool maybeAutoUpdate(const BatteryReading &batt) {
+static bool maybeAutoUpdate(const BatteryReading &batt, const BatteryEstimate &est) {
   if (!settings.autoUpdate || settings.githubRepo.isEmpty() || !timeValid()) return false;
   uint32_t now = time(nullptr);
   if (rtcLastUpdateCheck && now - rtcLastUpdateCheck < UPDATE_CHECK_EVERY_S) return false;
   if (batt.present && batt.percent < 25 && !batt.charging) return false;  // not on a low battery
+  if (est.known && est.daysLeft < 3) return false;
   rtcLastUpdateCheck = now;
   UpdateInfo info = updaterCheck(settings.githubRepo, settings.githubToken);
   Serial.printf("[update] current %s latest %s %s\n", FW_VERSION, info.latest.c_str(),
@@ -139,6 +144,8 @@ static bool maybeAutoUpdate(const BatteryReading &batt) {
   epd.show(false);
   String err;
   if (updaterInstall(info, settings.githubToken, err)) {
+    battlifeAccount(millis(), 0);
+    battlifePersist(true);
     epd.powerOff();
     ESP.restart();
   }
@@ -158,6 +165,7 @@ void setup() {
   Serial.printf("\n[main] Weather Magnet %s\n", FW_VERSION);
 
   settingsLoad();
+  battlifeBegin();
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   bool coldBoot = cause == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (coldBoot) {
@@ -170,9 +178,18 @@ void setup() {
   bool forceFull = coldBoot;
   bool setup = !settings.hasWifi() || (!settings.hasLocation() && settings.place.isEmpty());
   if (cause == ESP_SLEEP_WAKEUP_EXT0 || coldBoot) {
-    Press p = checkMenuHold();
+    Press p = checkWheelHold();
     if (p == PRESS_SETUP) setup = true;
-    if (p == PRESS_SHORT && !coldBoot) forceFull = true;  // manual refresh
+    if (p == PRESS_SHORT && !coldBoot) {
+      forceFull = true;  // manual refresh
+      if (rtcWarningShown) {
+        // Pressing the wheel while the charge warning shows = "I charged it"
+        battlifeMarkCharged();
+        rtcWarningShown = false;
+        drawMessage(epd.canvas, "Battery charged?", "Charge warning cleared");
+        epd.show(false);
+      }
+    }
   }
   if (setup) runSetupMode();
 
@@ -214,21 +231,30 @@ void setup() {
       ok = weatherFetch(settings.lat, settings.lon, settings.fahrenheit, fresh);
       if (ok) rtcWx = fresh;
     }
-    if (ok) maybeAutoUpdate(batt);
+    if (ok) maybeAutoUpdate(batt, battlifeEstimate(batt));
   }
   wifiOff();
   rtcFailStreak = ok ? 0 : min<uint8_t>(rtcFailStreak + 1, 10);
 
+  BatteryEstimate est = battlifeEstimate(batt);
+  char warn[32] = "";
+  if (est.known && est.daysLeft <= settings.warnDays) {
+    int d = (int)floorf(est.daysLeft);
+    if (d < 1) snprintf(warn, sizeof warn, "Charge me now!");
+    else snprintf(warn, sizeof warn, "Charge me in ~%d day%s", d, d == 1 ? "" : "s");
+  }
+  rtcWarningShown = warn[0] != 0;
+  Serial.printf("[batt] %s estimate: %.1f days left (%.0f%%)\n", est.fromGauge ? "gauge" : "usage",
+                est.daysLeft, est.percent);
+
   ScreenState s{};
   s.wx = &rtcWx;
   s.indoor = indoor;
-  s.battery = batt;
-  s.place = settings.place.c_str();
   s.stale = !ok;
-  s.lowBattery = batt.present && !batt.charging && batt.percent <= settings.lowBattPct;
-  s.clock24 = settings.clock24;
+  s.warning = rtcWarningShown ? warn : nullptr;
   s.fahrenheit = settings.fahrenheit;
   s.indoorOffset = settings.indoorOffset;
+  s.dividerSeed = esp_random();
   drawMainScreen(epd.canvas, s);
   bool full = forceFull || (rtcRefreshes % FULL_REFRESH_EVERY == 0);
   epd.show(full);

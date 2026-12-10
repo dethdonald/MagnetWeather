@@ -6,13 +6,11 @@
 struct ScreenState {
   const WeatherData *wx;   // may be invalid (no data yet)
   IndoorReading indoor;
-  BatteryReading battery;
-  const char *place;
   bool stale;              // last fetch failed; showing cached data
-  bool lowBattery;
-  bool clock24;
+  const char *warning;     // charge warning banner text, or nullptr
   bool fahrenheit;
   float indoorOffset;      // display units
+  uint32_t dividerSeed;    // new value each refresh -> differently wobbly divider lines
 };
 
 // All draw functions render into the given canvas (250 x 122, 1 = black).

@@ -5,6 +5,7 @@
 #include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include "battlife.h"
 #include "display.h"
 #include "epd.h"
 #include "net.h"
@@ -68,12 +69,13 @@ static void handleState() {
     s["lon"] = nullptr;
   }
   s["fahrenheit"] = settings.fahrenheit;
-  s["clock24"] = settings.clock24;
   s["interval"] = settings.intervalMin;
   s["quietStart"] = settings.quietStart;
   s["quietEnd"] = settings.quietEnd;
   s["indoorOffset"] = settings.indoorOffset;
-  s["lowBatt"] = settings.lowBattPct;
+  s["warnDays"] = settings.warnDays;
+  s["battMah"] = settings.battMah;
+  s["sleepUa"] = settings.sleepUa;
   s["repo"] = settings.githubRepo;
   s["hasToken"] = settings.githubToken.length() > 0;
   s["autoUpdate"] = settings.autoUpdate;
@@ -83,6 +85,11 @@ static void handleState() {
   jb["present"] = b.present;
   jb["percent"] = b.present ? b.percent : 0;
   jb["charging"] = b.charging;
+  BatteryEstimate est = battlifeEstimate(b);
+  if (est.known) {
+    jb["daysLeft"] = roundf(est.daysLeft * 10) / 10;
+    jb["estPercent"] = (int)lroundf(est.percent);
+  }
   IndoorReading in = readIndoor();
   JsonObject ji = d["indoor"].to<JsonObject>();
   ji["ok"] = in.ok;
@@ -159,12 +166,13 @@ static void handleSave() {
     settings.lon = NAN;
   }
   if (!b["fahrenheit"].isNull()) settings.fahrenheit = b["fahrenheit"];
-  if (!b["clock24"].isNull()) settings.clock24 = b["clock24"];
   if (!b["interval"].isNull()) settings.intervalMin = constrain((int)b["interval"], 10, 360);
   if (!b["quietStart"].isNull()) settings.quietStart = constrain((int)b["quietStart"], -1, 23);
   if (!b["quietEnd"].isNull()) settings.quietEnd = constrain((int)b["quietEnd"], -1, 23);
   if (!b["indoorOffset"].isNull()) settings.indoorOffset = constrain((float)b["indoorOffset"], -20.0f, 20.0f);
-  if (!b["lowBatt"].isNull()) settings.lowBattPct = constrain((int)b["lowBatt"], 5, 50);
+  if (!b["warnDays"].isNull()) settings.warnDays = constrain((int)b["warnDays"], 1, 30);
+  if (!b["battMah"].isNull()) settings.battMah = constrain((int)b["battMah"], 100, 10000);
+  if (!b["sleepUa"].isNull()) settings.sleepUa = constrain((int)b["sleepUa"], 5, 5000);
   if (b["repo"].is<const char *>()) settings.githubRepo = b["repo"].as<String>();
   String tok = b["tok"] | "";
   if (tok.length()) settings.githubToken = tok;
@@ -236,6 +244,8 @@ static void doInstall() {
   if (updaterInstall(info, installToken, err)) {
     drawMessage(epd.canvas, "Updated", ("Now running " + info.latest).c_str(), "Restarting...");
     epd.show(false);
+    battlifeAccount(millis(), 0);
+    battlifePersist(true);
     epd.powerOff();
     delay(200);
     ESP.restart();
@@ -267,6 +277,13 @@ static void handleUpload() {
     Update.abort();
     uploadError = "aborted";
   }
+}
+
+static void handleCharged() {
+  battlifeMarkCharged();
+  JsonDocument d;
+  d["ok"] = true;
+  sendJson(d);
 }
 
 static void handleRoot() { server.send_P(200, "text/html", WEB_PAGE); }
@@ -302,6 +319,7 @@ void runSetupMode() {
   server.on("/api/geocode", HTTP_GET, handleGeocode);
   server.on("/api/save", HTTP_POST, handleSave);
   server.on("/api/exit", HTTP_POST, handleExit);
+  server.on("/api/battery/charged", HTTP_POST, handleCharged);
   server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
   server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
   server.on("/update", HTTP_POST, handleUploadDone, handleUpload);
@@ -320,6 +338,8 @@ void runSetupMode() {
       redrawSetupScreen();  // only refreshes if the home Wi-Fi IP changed
     }
     if (restartAt && (int32_t)(millis() - restartAt) > 0) {
+      battlifeAccount(millis(), 0);  // setup mode keeps Wi-Fi on: count it
+      battlifePersist(true);
       drawMessage(epd.canvas, "Setup done", restartMsg);
       epd.show(false);
       epd.powerOff();
