@@ -47,16 +47,30 @@ jobs:
         run: pio run -e crowpanel213
 
       - name: Collect firmware
-        run: cp .pio/build/crowpanel213/firmware.bin firmware.bin
+        run: |
+          B=.pio/build/crowpanel213
+          cp $B/firmware.bin firmware.bin
+          # Full image for the first install (bootloader + partitions + app), flashed at 0x0
+          python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin \
+            -o weather-magnet-full.bin --flash_mode keep --flash_freq keep --flash_size 8MB \
+            0x0 $B/bootloader.bin \
+            0x8000 $B/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 $B/firmware.bin
+          ls -l firmware.bin weather-magnet-full.bin
 
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ steps.ver.outputs.version }}
-          path: firmware.bin
+          path: |
+            firmware.bin
+            weather-magnet-full.bin
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: firmware.bin
+          files: |
+            firmware.bin
+            weather-magnet-full.bin
           generate_release_notes: true
