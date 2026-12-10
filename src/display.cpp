@@ -63,26 +63,44 @@ static int bigTemp(Adafruit_GFX &g, const GFXfont *f, int x, int baseline, int v
   return dx + degR + 1;
 }
 
-// Hand-drawn style divider: ~2 px thick with a gentle fixed wobble (same every refresh).
-static int wobble(int i, float seed) {
-  return (int)lroundf(0.7f * sinf(i * 0.11f + seed) + 0.6f * sinf(i * 0.043f + seed * 2.3f) +
-                      0.35f * sinf(i * 0.37f + seed * 0.7f));
-}
+// Hand-drawn style divider, ~2 px thick. The wobble comes from `seed`, so each
+// refresh (new seed) draws a slightly different line.
+struct Wobble {
+  float f[3], p[3], a[3];
+  explicit Wobble(uint32_t seed) {
+    for (int k = 0; k < 3; k++) {
+      seed = seed * 1664525u + 1013904223u;
+      p[k] = (seed >> 8) % 6283 / 1000.0f;                       // phase 0..2pi
+      seed = seed * 1664525u + 1013904223u;
+      float r = (seed >> 8) % 1000 / 1000.0f;                    // 0..1
+      static const float base[3] = {0.045f, 0.11f, 0.33f};
+      f[k] = base[k] * (0.7f + 0.6f * r);
+      a[k] = k == 0 ? 0.75f : (k == 1 ? 0.6f : 0.3f);
+    }
+  }
+  int at(int i) const {
+    float v = 0;
+    for (int k = 0; k < 3; k++) v += a[k] * sinf(i * f[k] + p[k]);
+    return (int)lroundf(v);
+  }
+};
 
-static void handLineH(Adafruit_GFX &g, int x0, int x1, int y, float seed) {
-  int prev = wobble(x0, seed);
+static void handLineH(Adafruit_GFX &g, int x0, int x1, int y, uint32_t seed) {
+  Wobble w(seed);
+  int prev = w.at(x0);
   for (int x = x0; x <= x1; x++) {
-    int d = wobble(x, seed);
+    int d = w.at(x);
     int top = y + min(d, prev), bot = y + max(d, prev) + 1;  // keep steps connected
     g.drawFastVLine(x, top, bot - top + 1, BLK);
     prev = d;
   }
 }
 
-static void handLineV(Adafruit_GFX &g, int x, int y0, int y1, float seed) {
-  int prev = wobble(y0, seed);
+static void handLineV(Adafruit_GFX &g, int x, int y0, int y1, uint32_t seed) {
+  Wobble w(seed);
+  int prev = w.at(y0);
   for (int y = y0; y <= y1; y++) {
-    int d = wobble(y, seed);
+    int d = w.at(y);
     int left = x + min(d, prev), right = x + max(d, prev) + 1;
     g.drawFastHLine(left, y, right - left + 1, BLK);
     prev = d;
@@ -140,10 +158,10 @@ void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
     text(g, &HandSmall, 6, 58, "Hold the side wheel in 10 s for setup");
   }
 
-  handLineH(g, 4, SPLIT_X - 8, 77, 1.0f);
+  handLineH(g, 4, SPLIT_X - 8, 77, s.dividerSeed);
 
   // ---- indoor (prominent) ----
-  drawHouse(g, 8, 88, 24);
+  drawHouse(g, 5, 86, 30);
   if (s.indoor.ok) {
     float t = s.indoor.tempC;
     if (s.fahrenheit) t = t * 9.0f / 5.0f + 32.0f;
@@ -162,7 +180,7 @@ void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
   }
 
   // ---- right column: 5 days (icon left, day + high/low right) ----
-  handLineV(g, SPLIT_X - 2, s.warning ? 17 : 3, 118, 4.0f);
+  handLineV(g, SPLIT_X - 2, s.warning ? 17 : 3, 118, s.dividerSeed ^ 0x9E3779B9u);
   int bx = SPLIT_X + 3;
   if (haveWx) {
     const int top = 1, rowH = 24;

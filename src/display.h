@@ -10,6 +10,7 @@ struct ScreenState {
   const char *warning;     // charge warning banner text, or nullptr
   bool fahrenheit;
   float indoorOffset;      // display units
+  uint32_t dividerSeed;    // new value each refresh -> differently wobbly divider lines
 };
 
 // All draw functions render into the given canvas (250 x 122, 1 = black).

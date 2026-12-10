@@ -146,13 +146,9 @@ void drawWeatherIcon(Adafruit_GFX &g, int code, bool day, int x, int y, int s) {
   }
 }
 
-void drawHouse(Adafruit_GFX &g, int x, int y, int s) {
-  int roofH = s * 0.45f;
-  g.fillTriangle(x + s / 2, y, x - 1, y + roofH, x + s, y + roofH, BLK);
-  g.fillTriangle(x + s / 2, y + 3, x + 3, y + roofH, x + s - 3, y + roofH, WHT);
-  g.fillRect(x + s * 0.15f, y + roofH, s * 0.7f, s - roofH, BLK);
-  g.fillRect(x + s * 0.15f + 2, y + roofH, s * 0.7f - 4, s - roofH - 2, WHT);
-  g.fillRect(x + s * 0.42f, y + s * 0.66f, s * 0.18f, s * 0.34f, BLK);  // door
+// Hand-drawn house from assets/graphics/ (size is fixed by the bitmap)
+void drawHouse(Adafruit_GFX &g, int x, int y, int) {
+  g.drawBitmap(x, y, GFX_HOUSE, GFX_HOUSE_W, GFX_HOUSE_H, BLK);
 }
 
 void drawDrop(Adafruit_GFX &g, int x, int y, int h) {

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Turns the icon PNGs in assets/icons/ into src/icon_bitmaps.h.
+"""Turns the icon PNGs in assets/icons/ (and other graphics in assets/graphics/)
+into src/icon_bitmaps.h.
 
 Each PNG must be 1-bit style black-on-white (or black on transparent):
   <name>_44.png  large icon (current conditions)
   <name>_20.png  small icon (5-day column)
 Names: clear_day clear_night partly_day partly_night cloudy fog drizzle rain freezing snow storm
 Night versions only need the 44 px size.
+Other graphics: assets/graphics/<name>_<W>x<H>.png -> GFX_<NAME> (+ GFX_<NAME>_W/_H).
 
     python3 tools/png2icons.py
 """
@@ -18,14 +20,15 @@ OUT = os.path.join(ROOT, "src", "icon_bitmaps.h")
 NAMES = ["clear_day", "clear_night", "partly_day", "partly_night", "cloudy", "fog",
          "drizzle", "rain", "freezing", "snow", "storm"]
 
-def ink(path, size):
+def ink(path, size, height=None):
+    height = height or size
     im = Image.open(path)
-    if im.size != (size, size):
-        sys.exit(f"{path}: must be {size}x{size}, is {im.size[0]}x{im.size[1]}")
+    if im.size != (size, height):
+        sys.exit(f"{path}: must be {size}x{height}, is {im.size[0]}x{im.size[1]}")
     im = im.convert("RGBA")
     px = im.load()
     rows = []
-    for y in range(size):
+    for y in range(height):
         row = []
         for x in range(size):
             r, g, b, a = px[x, y]
@@ -59,6 +62,21 @@ for n in NAMES:
             lines.append("  " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ",")
         lines.append("};")
         table[(n, size)] = var
+GFX = os.path.join(ROOT, "assets", "graphics")
+import re
+for fn in sorted(os.listdir(GFX)) if os.path.isdir(GFX) else []:
+    m = re.fullmatch(r"([a-z0-9_]+)_(\d+)x(\d+)\.png", fn)
+    if not m:
+        continue
+    name, w, h = m.group(1).upper(), int(m.group(2)), int(m.group(3))
+    data = pack(ink(os.path.join(GFX, fn), w, h))
+    lines.append(f"#define GFX_{name}_W {w}")
+    lines.append(f"#define GFX_{name}_H {h}")
+    lines.append(f"static const uint8_t GFX_{name}[] PROGMEM = {{")
+    for i in range(0, len(data), 16):
+        lines.append("  " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ",")
+    lines.append("};")
+    table[(name, w)] = name
 lines.append("")
 with open(OUT, "w") as f:
     f.write("\n".join(lines))

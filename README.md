@@ -112,8 +112,11 @@ repo also needs a fine-grained token with read access to Contents.
 ## Icons and fonts
 
 - **Icons** are hand-drawn PNGs in `assets/icons/`: `<name>_44.png` (current conditions)
-  and `<name>_20.png` (5-day column), 1-bit black on white. After editing one, run
-  `python3 tools/png2icons.py` to regenerate `src/icon_bitmaps.h`, then commit both.
+  and `<name>_20.png` (5-day column), 1-bit black on white. Other hand-drawn graphics
+  (currently the indoor house, `house_30x30.png`) live in `assets/graphics/` named
+  `<name>_<W>x<H>.png`. After editing any of them, run `python3 tools/png2icons.py` to
+  regenerate `src/icon_bitmaps.h`, then commit both.
+- **Divider lines** are drawn with a hand-drawn wobble that changes on every refresh.
 - **Fonts** are made from the TTFs in `fonts/` by `sh tools/make_fonts.sh` (needs
   `pip install pillow`): Gaegu for the left side and message screens, Comic Neue for the
   5-day column. Both are under the SIL Open Font License (`fonts/OFL-*.txt`).

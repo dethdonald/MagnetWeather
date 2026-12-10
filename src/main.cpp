@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <time.h>
 #include "battlife.h"
@@ -253,6 +254,7 @@ void setup() {
   s.warning = rtcWarningShown ? warn : nullptr;
   s.fahrenheit = settings.fahrenheit;
   s.indoorOffset = settings.indoorOffset;
+  s.dividerSeed = esp_random();
   drawMainScreen(epd.canvas, s);
   bool full = forceFull || (rtcRefreshes % FULL_REFRESH_EVERY == 0);
   epd.show(full);
