@@ -63,6 +63,17 @@ notices and swaps them automatically.
   normal mode. **Exit without saving** also returns to normal mode.
 - A short press of the wheel while it's asleep just refreshes the screen right away.
 
+## Turning the screen
+
+**Roll the side wheel** to turn the screen 90° (up = clockwise, down = back). It cycles
+through landscape, portrait and both flipped versions, so it reads right however the
+magnet is hung. Portrait has its own layout (outdoor on top, indoor in the middle, the
+5 days as columns along the bottom). Turning redraws right away from the saved weather
+without using Wi-Fi, and the orientation is remembered. It can also be set under
+**Screen** on the setup page.
+
+<img src="docs/screen-portrait.png" width="150" alt="portrait layout">
+
 ## Charge warning
 
 The screen shows **Charge me in ~N days** when the battery is expected to run out

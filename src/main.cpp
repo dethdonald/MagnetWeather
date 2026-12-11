@@ -6,6 +6,7 @@
 // until "Save & finish".
 #include <Arduino.h>
 #include <driver/gpio.h>
+#include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -34,6 +35,13 @@ RTC_DATA_ATTR static uint32_t rtcLastUpdateCheck = 0;
 RTC_DATA_ATTR static uint8_t rtcFailStreak = 0;
 RTC_DATA_ATTR static bool rtcChargeScreenShown = false;
 RTC_DATA_ATTR static bool rtcWarningShown = false;
+RTC_DATA_ATTR static bool rtcLastFetchOk = false;
+RTC_DATA_ATTR static uint32_t rtcNextWakeAt = 0;  // UTC epoch of the next scheduled refresh
+
+// The side wheel: press (refresh / hold for setup) and roll up / down (rotate screen)
+static const gpio_num_t WHEEL_PINS[] = {(gpio_num_t)PIN_BTN_WAKE, (gpio_num_t)PIN_BTN_UP,
+                                        (gpio_num_t)PIN_BTN_DOWN};
+static const uint64_t WHEEL_MASK = (1ULL << PIN_BTN_WAKE) | (1ULL << PIN_BTN_UP) | (1ULL << PIN_BTN_DOWN);
 
 [[noreturn]] static void sleepFor(uint32_t seconds);
 
@@ -123,8 +131,15 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
   gpio_hold_en((gpio_num_t)PIN_EPD_POWER);
   gpio_hold_en((gpio_num_t)PIN_LED);
   gpio_deep_sleep_hold_en();
-  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_BTN_WAKE, 0);
+  // Wake on any wheel action (press or roll)
+  for (gpio_num_t p : WHEEL_PINS) {
+    rtc_gpio_pullup_en(p);
+    rtc_gpio_pulldown_dis(p);
+  }
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // keeps the pull-ups on
+  esp_sleep_enable_ext1_wakeup(WHEEL_MASK, ESP_EXT1_WAKEUP_ANY_LOW);
   if (seconds > 0) esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
+  rtcNextWakeAt = timeValid() ? (uint32_t)time(nullptr) + seconds : 0;
   esp_deep_sleep_start();
 }
 
@@ -154,6 +169,52 @@ static bool maybeAutoUpdate(const BatteryReading &batt, const BatteryEstimate &e
   return false;
 }
 
+// Builds the main screen from the cached weather + fresh indoor reading, and draws it.
+static void drawMain(const IndoorReading &indoor, const BatteryReading &batt, bool fetchOk,
+                     bool full) {
+  BatteryEstimate est = battlifeEstimate(batt);
+  static char warn[32];
+  warn[0] = 0;
+  if (est.known && est.daysLeft <= settings.warnDays) {
+    int d = (int)floorf(est.daysLeft);
+    if (d < 1) snprintf(warn, sizeof warn, "Charge me now!");
+    else snprintf(warn, sizeof warn, "Charge me in ~%d day%s", d, d == 1 ? "" : "s");
+  }
+  rtcWarningShown = warn[0] != 0;
+  Serial.printf("[batt] %s estimate: %.1f days left (%.0f%%)\n", est.fromGauge ? "gauge" : "usage",
+                est.daysLeft, est.percent);
+
+  ScreenState s{};
+  s.wx = &rtcWx;
+  s.indoor = indoor;
+  s.stale = !fetchOk;
+  s.warning = rtcWarningShown ? warn : nullptr;
+  s.fahrenheit = settings.fahrenheit;
+  s.indoorOffset = settings.indoorOffset;
+  s.dividerSeed = esp_random();
+  epd.canvas.setRotation(settings.rotation);
+  drawMainScreen(epd.canvas, s);
+  epd.show(full);
+  rtcRefreshes++;
+}
+
+// Wheel rolled: turn the screen 90 degrees and redraw from the saved weather (no Wi-Fi),
+// then go back to sleep until the refresh that was already scheduled.
+[[noreturn]] static void rotateAndRedraw(int dir) {
+  settings.rotation = (settings.rotation + (dir > 0 ? 1 : 3)) & 3;
+  settingsSave();
+  Serial.printf("[main] rotation -> %d\n", settings.rotation);
+  drawMain(readIndoor(), readBattery(), rtcLastFetchOk, true);
+  // let the wheel settle so it doesn't wake us again straight away
+  uint32_t t0 = millis();
+  while (millis() - t0 < 1500 && (digitalRead(PIN_BTN_UP) == LOW || digitalRead(PIN_BTN_DOWN) == LOW))
+    delay(20);
+  uint32_t secs = settings.intervalMin * 60;
+  if (timeValid() && rtcNextWakeAt > (uint32_t)time(nullptr) + 60)
+    secs = rtcNextWakeAt - (uint32_t)time(nullptr);
+  sleepFor(secs);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(10);
@@ -166,7 +227,13 @@ void setup() {
 
   settingsLoad();
   battlifeBegin();
+  epd.canvas.setRotation(settings.rotation);
+  for (gpio_num_t p : WHEEL_PINS) {  // hand the wheel pins back from the RTC domain
+    rtc_gpio_deinit(p);
+    pinMode(p, INPUT_PULLUP);
+  }
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  uint64_t wheel = cause == ESP_SLEEP_WAKEUP_EXT1 ? esp_sleep_get_ext1_wakeup_status() : 0;
   bool coldBoot = cause == ESP_SLEEP_WAKEUP_UNDEFINED;
   if (coldBoot) {
     rtcWx.valid = false;
@@ -177,7 +244,11 @@ void setup() {
 
   bool forceFull = coldBoot;
   bool setup = !settings.hasWifi() || (!settings.hasLocation() && settings.place.isEmpty());
-  if (cause == ESP_SLEEP_WAKEUP_EXT0 || coldBoot) {
+  bool rolled = wheel & ((1ULL << PIN_BTN_UP) | (1ULL << PIN_BTN_DOWN));
+  if (rolled && !(wheel & (1ULL << PIN_BTN_WAKE)) && !setup) {
+    rotateAndRedraw((wheel & (1ULL << PIN_BTN_UP)) ? +1 : -1);
+  }
+  if ((wheel & (1ULL << PIN_BTN_WAKE)) || coldBoot) {
     Press p = checkWheelHold();
     if (p == PRESS_SETUP) setup = true;
     if (p == PRESS_SHORT && !coldBoot) {
@@ -236,29 +307,8 @@ void setup() {
   wifiOff();
   rtcFailStreak = ok ? 0 : min<uint8_t>(rtcFailStreak + 1, 10);
 
-  BatteryEstimate est = battlifeEstimate(batt);
-  char warn[32] = "";
-  if (est.known && est.daysLeft <= settings.warnDays) {
-    int d = (int)floorf(est.daysLeft);
-    if (d < 1) snprintf(warn, sizeof warn, "Charge me now!");
-    else snprintf(warn, sizeof warn, "Charge me in ~%d day%s", d, d == 1 ? "" : "s");
-  }
-  rtcWarningShown = warn[0] != 0;
-  Serial.printf("[batt] %s estimate: %.1f days left (%.0f%%)\n", est.fromGauge ? "gauge" : "usage",
-                est.daysLeft, est.percent);
-
-  ScreenState s{};
-  s.wx = &rtcWx;
-  s.indoor = indoor;
-  s.stale = !ok;
-  s.warning = rtcWarningShown ? warn : nullptr;
-  s.fahrenheit = settings.fahrenheit;
-  s.indoorOffset = settings.indoorOffset;
-  s.dividerSeed = esp_random();
-  drawMainScreen(epd.canvas, s);
-  bool full = forceFull || (rtcRefreshes % FULL_REFRESH_EVERY == 0);
-  epd.show(full);
-  rtcRefreshes++;
+  rtcLastFetchOk = ok;
+  drawMain(indoor, batt, ok, forceFull || (rtcRefreshes % FULL_REFRESH_EVERY == 0));
 
   sleepFor(nextSleepSeconds(ok));
 }
