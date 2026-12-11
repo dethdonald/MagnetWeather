@@ -25,6 +25,7 @@ struct Settings {
   String githubRepo;           // "owner/repo"
   String githubToken;          // only needed for private repos
   bool autoUpdate = true;
+  uint8_t rotation = 0;        // 0 landscape, 1 portrait, 2 landscape flipped, 3 portrait flipped
 
   bool hasWifi() const { return ssid.length() > 0; }
   bool hasLocation() const { return !isnan(lat) && !isnan(lon); }

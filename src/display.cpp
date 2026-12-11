@@ -1,4 +1,5 @@
 #include "display.h"
+#include <initializer_list>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -107,7 +108,7 @@ static void handLineV(Adafruit_GFX &g, int x, int y0, int y1, uint32_t seed) {
   }
 }
 
-void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
+static void drawLandscape(Adafruit_GFX &g, const ScreenState &s) {
   g.fillScreen(WHT);
   static const WeatherData kEmpty{};
   const WeatherData &w = s.wx ? *s.wx : kEmpty;
@@ -194,7 +195,107 @@ void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
   }
 }
 
+
+// Pick the first font that fits `maxW`, from widest-looking to narrowest.
+static const GFXfont *fitFont(Adafruit_GFX &g, const char *str, int maxW,
+                              std::initializer_list<const GFXfont *> fonts) {
+  const GFXfont *last = nullptr;
+  for (const GFXfont *f : fonts) {
+    last = f;
+    if (textWidth(g, f, str) <= maxW) return f;
+  }
+  return last;
+}
+
+// Portrait layout, 122 x 250: outdoor on top, indoor in the middle, 5 days as columns.
+static void drawPortrait(Adafruit_GFX &g, const ScreenState &s) {
+  const int W = g.width();  // 122
+  g.fillScreen(WHT);
+  static const WeatherData kEmpty{};
+  const WeatherData &w = s.wx ? *s.wx : kEmpty;
+  bool haveWx = w.valid;
+  char buf[48];
+
+  // ---- top strip ----
+  if (s.warning) {
+    g.fillRoundRect(0, 0, W, 14, 3, BLK);
+    const GFXfont *bf = fitFont(g, s.warning, W - 6, {&HandSmall, &HandForecast});
+    textCenter(g, bf, W / 2, 11, s.warning, WHT);
+  } else if (haveWx && s.stale) {
+    textRight(g, &HandSmall, W - 4, 11, "offline");
+  }
+
+  // ---- outdoor ----
+  if (haveWx) {
+    drawWeatherIcon(g, w.code, w.isDay, 4, 17, 44);
+    // today's high / low / precipitation beside the icon
+    snprintf(buf, sizeof buf, "H %d", roundTemp(w.hi[0]));
+    text(g, &HandSmall, 56, 31, buf);
+    snprintf(buf, sizeof buf, "L %d", roundTemp(w.lo[0]));
+    text(g, &HandSmall, 56, 45, buf);
+    if (w.pop[0] >= 20) {
+      snprintf(buf, sizeof buf, "%d%%", (int)w.pop[0]);
+      drawDrop(g, 56, 51, 8);
+      text(g, &HandSmall, 63, 59, buf);
+    }
+    // big temperature, centered
+    snprintf(buf, sizeof buf, "%d", roundTemp(w.temp));
+    int tw = textWidth(g, &HandNumXL, buf) + 13;  // number + degree mark
+    bigTemp(g, &HandNumXL, (W - tw) / 2, 101, roundTemp(w.temp), 5, 2, 33);
+    // condition + feels
+    const char *cond = weatherText(w.code);
+    textCenter(g, fitFont(g, cond, W - 6, {&HandText, &HandSmall, &HandForecast}), W / 2, 119, cond);
+    snprintf(buf, sizeof buf, "feels %d", roundTemp(w.feels));
+    textCenter(g, &HandSmall, W / 2, 133, buf);
+  } else {
+    textCenter(g, &HandBold, W / 2, 60, "No weather");
+    textCenter(g, &HandSmall, W / 2, 80, "Hold the wheel in");
+    textCenter(g, &HandSmall, W / 2, 94, "10 s for setup");
+  }
+
+  handLineH(g, 4, W - 5, 139, s.dividerSeed);
+
+  // ---- indoor ----
+  drawHouse(g, 4, 144, 30);
+  if (s.indoor.ok) {
+    float t = s.indoor.tempC;
+    if (s.fahrenheit) t = t * 9.0f / 5.0f + 32.0f;
+    t += s.indoorOffset;
+    bigTemp(g, &HandNumL, 40, 172, roundTemp(t), 4, 2, 25);
+    text(g, &HandSmall, 6, 188, "inside");
+    snprintf(buf, sizeof buf, "%d%%", (int)lroundf(s.indoor.humidity));
+    int hw = textWidth(g, &HandBold, buf);
+    drawDrop(g, W - 5 - hw - 12, 176, 12);
+    textRight(g, &HandBold, W - 5, 188, buf);
+  } else {
+    text(g, &HandText, 40, 170, "No sensor");
+  }
+
+  handLineH(g, 4, W - 5, 194, s.dividerSeed ^ 0x9E3779B9u);
+
+  // ---- 5 days as columns ----
+  if (haveWx) {
+    const int colW = W / 5;  // 24
+    for (int i = 1; i < FORECAST_DAYS; i++) {
+      int x = (i - 1) * colW + 1;
+      int cx = x + colW / 2;
+      drawWeatherIcon(g, w.dcode[i], true, cx - 10, 198, 20);
+      textCenter(g, &HandForecast, cx, 227, kDays[w.wday[i] % 7]);
+      snprintf(buf, sizeof buf, "%d", roundTemp(w.hi[i]));
+      textCenter(g, &HandForecast, cx, 238, buf);
+      snprintf(buf, sizeof buf, "%d", roundTemp(w.lo[i]));
+      textCenter(g, &HandForecast, cx, 250, buf);
+    }
+  }
+}
+
+void drawMainScreen(Adafruit_GFX &g, const ScreenState &s) {
+  if (g.width() < g.height()) drawPortrait(g, s);
+  else drawLandscape(g, s);
+}
+
 void drawSetupScreen(Adafruit_GFX &g, const char *apName, const char *staIp, const char *version) {
+  g.setRotation(0);  // setup screen is always landscape
   g.fillScreen(WHT);
   g.fillRect(0, 0, 250, 24, BLK);
   text(g, &HandTitle, 6, 19, "Setup mode", WHT);
@@ -214,14 +315,46 @@ void drawSetupScreen(Adafruit_GFX &g, const char *apName, const char *staIp, con
   text(g, df, 4, 116, done);
 }
 
+// Draws `str` centered, wrapped onto as many lines as needed to fit `maxW`.
+static int wrapCenter(Adafruit_GFX &g, const GFXfont *f, int cx, int y, int lineH, int maxW,
+                      const char *str) {
+  char line[64] = "", word[48];
+  const char *p = str;
+  while (*p) {
+    int n = 0;
+    while (*p == ' ') p++;
+    while (*p && *p != ' ' && n < (int)sizeof word - 1) word[n++] = *p++;
+    word[n] = 0;
+    if (!n) break;
+    char trial[112];
+    snprintf(trial, sizeof trial, "%s%s%s", line, line[0] ? " " : "", word);
+    if (line[0] && textWidth(g, f, trial) > maxW) {
+      textCenter(g, f, cx, y, line);
+      y += lineH;
+      snprintf(line, sizeof line, "%s", word);
+    } else {
+      snprintf(line, sizeof line, "%s", trial);
+    }
+  }
+  if (line[0]) {
+    textCenter(g, f, cx, y, line);
+    y += lineH;
+  }
+  return y;
+}
+
 void drawMessage(Adafruit_GFX &g, const char *title, const char *line1, const char *line2) {
   g.fillScreen(WHT);
-  textCenter(g, &HandTitle, 125, 46, title);
-  if (line1) textCenter(g, &HandText, 125, 76, line1);
-  if (line2) textCenter(g, &HandText, 125, 98, line2);
+  const int W = g.width(), H = g.height(), cx = W / 2;
+  const bool portrait = W < H;
+  int y = portrait ? 90 : 46;
+  y = wrapCenter(g, &HandTitle, cx, y, 24, W - 8, title) + (portrait ? 14 : 6);
+  if (line1) y = wrapCenter(g, &HandText, cx, y, 20, W - 8, line1) + 2;
+  if (line2) wrapCenter(g, &HandText, cx, y, 20, W - 8, line2);
 }
 
 void drawChargeScreen(Adafruit_GFX &g, const BatteryReading &b) {
+  g.setRotation(0);  // always landscape
   g.fillScreen(WHT);
   // big empty battery
   g.fillRect(70, 18, 100, 50, BLK);

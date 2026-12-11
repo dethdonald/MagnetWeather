@@ -92,8 +92,12 @@ void Epd::initPanel(bool fast) {
 void Epd::show(bool full) {
   powerOn();
   initPanel(!full);
-  // Convert the landscape canvas to panel RAM (Elecrow "USE_HORIZONTIAL 2" mapping):
+  // Convert the canvas to panel RAM (Elecrow "USE_HORIZONTIAL 2" mapping):
   // panel column = canvas y, panel row = 249 - canvas x. RAM bit 0 = black.
+  // Reads the canvas's raw (unrotated, 250 x 122) buffer, so whatever rotation the
+  // drawing used (landscape or portrait) ends up on the panel correctly.
+  const uint8_t *buf = canvas.getBuffer();
+  const uint16_t stride = (SCREEN_W + 7) / 8;
   cmd(0x24);
   digitalWrite(PIN_EPD_CS, LOW);
   for (uint16_t row = 0; row < kPanelH; row++) {
@@ -102,7 +106,7 @@ void Epd::show(bool full) {
       uint8_t out = 0xFF;
       for (uint8_t bit = 0; bit < 8; bit++) {
         int16_t cy = b * 8 + bit;
-        if (cy < kPanelW && canvas.getPixel(cx, cy)) out &= ~(0x80 >> bit);
+        if (cy < kPanelW && (buf[cy * stride + cx / 8] & (0x80 >> (cx & 7)))) out &= ~(0x80 >> bit);
       }
       epdSpi.transfer(out);
     }
