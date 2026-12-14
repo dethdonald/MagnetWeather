@@ -145,6 +145,8 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
 
 static bool maybeAutoUpdate(const BatteryReading &batt, const BatteryEstimate &est) {
   if (!settings.autoUpdate || settings.githubRepo.isEmpty() || !timeValid()) return false;
+  // Test builds (from pushes/PRs, not releases) never replace themselves automatically
+  if (strstr(FW_VERSION, "-dev") || strstr(FW_VERSION, "-local")) return false;
   uint32_t now = time(nullptr);
   if (rtcLastUpdateCheck && now - rtcLastUpdateCheck < UPDATE_CHECK_EVERY_S) return false;
   if (batt.present && batt.percent < 25 && !batt.charging) return false;  // not on a low battery
