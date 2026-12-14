@@ -36,17 +36,30 @@ void Epd::data(uint8_t d) {
   bus(d);
 }
 
+// Waits for BUSY to go high (the panel started the step) and then low (done), and logs
+// both. A short pause first makes sure BUSY has had time to rise after the command.
 bool Epd::waitBusy(const char *step, uint32_t timeoutMs) {
-  uint32_t t0 = millis();
+  uint32_t t0 = micros();
+  long roseUs = -1;
+  while (micros() - t0 < 20000) {  // up to 20 ms for BUSY to rise
+    if (digitalRead(PIN_EPD_BUSY) == HIGH) {
+      roseUs = (long)(micros() - t0);
+      break;
+    }
+  }
+  uint32_t m0 = millis();
   while (digitalRead(PIN_EPD_BUSY) != LOW) {
-    if (millis() - t0 > timeoutMs) {
-      Serial.printf("[epd] %s: busy timeout (BUSY still high after %u ms)\n", step, timeoutMs);
+    if (millis() - m0 > timeoutMs) {
+      Serial.printf("[epd] %s: started after %ld us but still busy after %u ms\n", step, roseUs,
+                    (unsigned)timeoutMs);
       return false;
     }
     delay(1);
   }
-  delayMicroseconds(100);
-  Serial.printf("[epd] %s ok (%u ms)\n", step, (unsigned)(millis() - t0));
+  delay(1);
+  if (roseUs < 0) Serial.printf("[epd] %s: never went busy (command may not have run)\n", step);
+  else Serial.printf("[epd] %s ok: started after %ld us, done in %u ms\n", step, roseUs,
+                     (unsigned)(millis() - m0));
   return true;
 }
 
@@ -152,6 +165,9 @@ void Epd::writeImage() {
 }
 
 void Epd::show(bool full) {
+  // Fast refresh never finished on real hardware (panel stayed busy, nothing drawn),
+  // so every update uses the full refresh Elecrow's firmware uses at startup.
+  full = true;
   powerOn();
   uint32_t t0 = millis();
   if (full) initFull();
@@ -160,13 +176,16 @@ void Epd::show(bool full) {
   cmd(0x22);
   data(full ? 0xF4 : 0xC7);  // Elecrow EPD_Update (full) / EPD_Update_Fast
   cmd(0x20);
-  waitBusy(full ? "full refresh" : "fast refresh", full ? 15000 : 8000);
+  waitBusy(full ? "full refresh" : "fast refresh", 30000);
   Serial.printf("[epd] %s refresh done in %u ms\n", full ? "full" : "fast", (unsigned)(millis() - t0));
 }
 
 // Elecrow EPD_Sleep, then cut the panel's power
 void Epd::powerOff() {
   if (!powered) return;
+  // never cut power in the middle of a refresh
+  uint32_t t0 = millis();
+  while (digitalRead(PIN_EPD_BUSY) == HIGH && millis() - t0 < 30000) delay(5);
   cmd(0x10);  // deep sleep mode 1
   data(0x01);
   cmd(0x3C);
