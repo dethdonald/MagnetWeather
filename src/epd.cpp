@@ -109,14 +109,13 @@ Epd::Chip Epd::reset() {
   return (Chip)rtcChip;
 }
 
-// Canvas -> panel RAM. Panel column = canvas y, panel row = 249 - canvas x (Elecrow's
-// "USE_HORIZONTIAL 2"). Reads the canvas's raw 250 x 122 buffer, so landscape and
+// Canvas -> panel RAM. Panel column = canvas y, panel row = canvas x. Reads the canvas's raw 250 x 122 buffer, so landscape and
 // portrait drawings both land correctly.
 void Epd::writeImage(bool oneIsBlack) {
   const uint8_t *buf = canvas.getBuffer();
   const uint16_t stride = (SCREEN_W + 7) / 8;
   for (uint16_t row = 0; row < kPanelH; row++) {
-    int16_t cx = SCREEN_W - 1 - row;
+    int16_t cx = row;  // row = 249 - x showed a mirror image on a V1.2 board
     for (uint16_t b = 0; b < kRowBytes; b++) {
       uint8_t black = 0;
       for (uint8_t bit = 0; bit < 8; bit++) {
