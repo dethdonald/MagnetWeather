@@ -59,23 +59,12 @@ jobs:
             0x10000 $B/firmware.bin
           ls -l firmware.bin weather-magnet-full.bin
 
-      - name: Build Elecrow's demo (hardware test)
-        run: |
-          pio run -d tools/elecrow-demo
-          D=tools/elecrow-demo/.pio/build/elecrow_demo
-          python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin \
-            -o elecrow-demo-full.bin --flash_mode keep --flash_freq keep --flash_size 8MB \
-            0x0 $D/bootloader.bin 0x8000 $D/partitions.bin \
-            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
-            0x10000 $D/firmware.bin
-
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ steps.ver.outputs.version }}
           path: |
             firmware.bin
             weather-magnet-full.bin
-            elecrow-demo-full.bin
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
