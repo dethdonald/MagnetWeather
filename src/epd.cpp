@@ -4,6 +4,7 @@
 #include "epd.h"
 #include "jd79661_lut.h"
 #include "pins.h"
+#include "settings.h"
 
 Epd epd;
 
@@ -13,7 +14,6 @@ static const uint16_t kRowBytes = 16;  // bytes per panel row (128 bits)
 
 // Remembered across deep sleep so the controller is only detected once per boot-up.
 RTC_DATA_ATTR static uint8_t rtcChip = 0;
-RTC_DATA_ATTR static uint8_t rtcLutFlip = 0;  // JD79661 alternates two LUT slots
 
 // ---- low level (Elecrow spi.cpp) ----
 void Epd::bus(uint8_t d) {
@@ -112,6 +112,7 @@ Epd::Chip Epd::reset() {
 // Canvas -> panel RAM. Panel column = canvas y, panel row = canvas x. Reads the canvas's raw 250 x 122 buffer, so landscape and
 // portrait drawings both land correctly.
 void Epd::writeImage(bool oneIsBlack) {
+  if (settings.dark) oneIsBlack = !oneIsBlack;  // white on black
   const uint8_t *buf = canvas.getBuffer();
   const uint16_t stride = (SCREEN_W + 7) / 8;
   for (uint16_t row = 0; row < kPanelH; row++) {
@@ -162,7 +163,7 @@ void Epd::showJd79661() {
   cmd(0x65); data(0x00); data(0x00); data(0x00);
   cmd(0x50); data(0xD7);                          // VCOM/data interval (image polarity)
   cmd(0x13);
-  writeImage(true);  // JD79661 with 0x50=D7: 1 = black
+  writeImage(false);  // JD79661 with 0x50=D7: 0 = black (seen on a V1.2 board)
 
   auto lut = [this](uint8_t reg, const uint8_t *t) {
     cmd(reg);
@@ -171,10 +172,11 @@ void Epd::showJd79661() {
   lut(0x20, kR20_GC);
   lut(0x21, kR21_GC);
   lut(0x24, kR24_GC);
-  // Elecrow alternates the R22/R23 tables on every refresh
-  if (rtcLutFlip == 0) { lut(0x22, kR22_GC); lut(0x23, kR23_GC); }
-  else                 { lut(0x23, kR22_GC); lut(0x22, kR23_GC); }
-  rtcLutFlip ^= 1;
+  // Elecrow swaps the R22/R23 tables on every refresh *without* a reset in between.
+  // We reset the controller before each refresh, so the first-refresh order is the
+  // right one every time (the swapped order after a reset drew noise).
+  lut(0x22, kR22_GC);
+  lut(0x23, kR23_GC);
 
   cmd(0x17); data(0xA5);  // power on, refresh, power off
   waitIdle("full refresh", 30000);

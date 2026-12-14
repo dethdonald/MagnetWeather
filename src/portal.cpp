@@ -80,6 +80,7 @@ static void handleState() {
   s["hasToken"] = settings.githubToken.length() > 0;
   s["autoUpdate"] = settings.autoUpdate;
   s["rotation"] = settings.rotation;
+  s["dark"] = settings.dark;
 
   BatteryReading b = readBattery();
   JsonObject jb = d["battery"].to<JsonObject>();
@@ -179,6 +180,7 @@ static void handleSave() {
   if (tok.length()) settings.githubToken = tok;
   if (!b["autoUpdate"].isNull()) settings.autoUpdate = b["autoUpdate"];
   if (!b["rotation"].isNull()) settings.rotation = (int)b["rotation"] & 3;
+  if (!b["dark"].isNull()) settings.dark = b["dark"].as<bool>();
 
   if (!settings.hasWifi()) return sendError("Wi-Fi network is required");
   if (!settings.hasLocation() && settings.place.isEmpty()) return sendError("Location is required");
