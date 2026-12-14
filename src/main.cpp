@@ -226,7 +226,6 @@ void setup() {
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, LOW);
   Serial.printf("\n[main] Weather Magnet %s\n", FW_VERSION);
-  if (strstr(FW_VERSION, "-dev") && esp_reset_reason() == ESP_RST_POWERON) epd.selfTest();
 
   settingsLoad();
   battlifeBegin();

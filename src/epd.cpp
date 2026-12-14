@@ -1,17 +1,19 @@
-// SSD1680 driver for the CrowPanel 2.13" (122 x 250 panel).
-//
-// This follows Elecrow's factory firmware step for step (it is known to work on this
-// board): bit-banged SPI, a 100 ms settle after the panel power switch turns on, the
-// same reset / init / refresh / sleep sequences. Each busy-wait logs how long it took
-// so a stuck step shows up in the serial log.
+// Display driver for the CrowPanel 2.13" (122 x 250 panel), following Elecrow's
+// example firmware for both board versions (see epd.h). Bit-banged SPI as in
+// Elecrow's spi.cpp; every wait logs how long it took.
 #include "epd.h"
+#include "jd79661_lut.h"
 #include "pins.h"
 
 Epd epd;
 
-static const uint16_t kPanelW = 122;      // panel native width (source lines)
-static const uint16_t kPanelH = 250;      // panel native height (gates)
-static const uint16_t kRowBytes = 16;     // ceil(122 / 8)
+static const uint16_t kPanelW = 122;   // panel native width (source lines)
+static const uint16_t kPanelH = 250;   // panel native height (gates)
+static const uint16_t kRowBytes = 16;  // bytes per panel row (128 bits)
+
+// Remembered across deep sleep so the controller is only detected once per boot-up.
+RTC_DATA_ATTR static uint8_t rtcChip = 0;
+RTC_DATA_ATTR static uint8_t rtcLutFlip = 0;  // JD79661 alternates two LUT slots
 
 // ---- low level (Elecrow spi.cpp) ----
 void Epd::bus(uint8_t d) {
@@ -36,30 +38,32 @@ void Epd::data(uint8_t d) {
   bus(d);
 }
 
-// Waits for BUSY to go high (the panel started the step) and then low (done), and logs
-// both. A short pause first makes sure BUSY has had time to rise after the command.
-bool Epd::waitBusy(const char *step, uint32_t timeoutMs) {
+static inline bool busyNow(uint8_t chip) {
+  int v = digitalRead(PIN_EPD_BUSY);
+  return chip == 2 ? v == LOW : v == HIGH;  // JD79661 BUSY is active-low
+}
+
+// Waits for the panel to start the step (up to 20 ms) and then to finish.
+bool Epd::waitIdle(const char *step, uint32_t timeoutMs) {
   uint32_t t0 = micros();
-  long roseUs = -1;
-  while (micros() - t0 < 20000) {  // up to 20 ms for BUSY to rise
-    if (digitalRead(PIN_EPD_BUSY) == HIGH) {
-      roseUs = (long)(micros() - t0);
+  long startedUs = -1;
+  while (micros() - t0 < 20000) {
+    if (busyNow(rtcChip)) {
+      startedUs = (long)(micros() - t0);
       break;
     }
   }
   uint32_t m0 = millis();
-  while (digitalRead(PIN_EPD_BUSY) != LOW) {
+  while (busyNow(rtcChip)) {
     if (millis() - m0 > timeoutMs) {
-      Serial.printf("[epd] %s: started after %ld us but still busy after %u ms\n", step, roseUs,
-                    (unsigned)timeoutMs);
+      Serial.printf("[epd] %s: still busy after %u ms\n", step, (unsigned)timeoutMs);
       return false;
     }
     delay(1);
   }
   delay(1);
-  if (roseUs < 0) Serial.printf("[epd] %s: never went busy (command may not have run)\n", step);
-  else Serial.printf("[epd] %s ok: started after %ld us, done in %u ms\n", step, roseUs,
-                     (unsigned)(millis() - m0));
+  if (startedUs < 0) Serial.printf("[epd] %s: never went busy\n", step);
+  else Serial.printf("[epd] %s ok in %u ms\n", step, (unsigned)(millis() - m0));
   return true;
 }
 
@@ -78,176 +82,129 @@ void Epd::powerOn() {
   digitalWrite(PIN_EPD_CS, HIGH);
   digitalWrite(PIN_EPD_DC, HIGH);
   digitalWrite(PIN_EPD_RST, HIGH);
-  Serial.printf("[epd] power on, BUSY=%d\n", digitalRead(PIN_EPD_BUSY));
   powered = true;
 }
 
-// Elecrow EPD_HW_SW_RESET
-void Epd::hwReset() {
-  delay(100);  // let the panel supply settle (the factory code waits 100 ms)
-  digitalWrite(PIN_EPD_RST, HIGH);
-  delay(10);
+// Hardware reset, then tell the two controllers apart: an SSD1680 finishes its reset
+// within a few ms and drops BUSY; a JD79661 raises BUSY (= ready) and keeps it high.
+Epd::Chip Epd::reset() {
+  delay(100);  // let the panel supply settle (as Elecrow's code does)
   digitalWrite(PIN_EPD_RST, LOW);
   delay(10);
   digitalWrite(PIN_EPD_RST, HIGH);
-  delay(10);
-  waitBusy("hw reset");
-  cmd(0x12);  // software reset
-  waitBusy("sw reset");
+  if (rtcChip == UNKNOWN) {
+    uint32_t t0 = millis();
+    rtcChip = JD79661;
+    while (millis() - t0 < 300) {
+      if (digitalRead(PIN_EPD_BUSY) == LOW && millis() - t0 > 5) {
+        rtcChip = SSD1680;
+        break;
+      }
+      delay(1);
+    }
+    Serial.printf("[epd] display controller: %s\n", rtcChip == JD79661 ? "JD79661 (V1.2 board)" : "SSD1680");
+  } else {
+    delay(100);
+  }
+  return (Chip)rtcChip;
 }
 
-// Elecrow EPD_Init (full refresh setup)
-void Epd::initFull() {
-  hwReset();
-  cmd(0x01);  // driver output control: 250 gates
-  data(0xF9); data(0x00); data(0x00);
-  cmd(0x11);  // data entry: X+, Y+
-  data(0x03);
-  cmd(0x44);  // RAM X window 0..15 (bytes)
-  data(0x00); data(0x0F);
-  cmd(0x45);  // RAM Y window 0..249
-  data(0x00); data(0x00); data(0xF9); data(0x00);
-  cmd(0x3C);  // border waveform
-  data(0x01);
-  waitBusy("init");
-  cmd(0x18);  // internal temperature sensor
-  data(0x80);
-  cmd(0x4E); data(0x00);
-  cmd(0x4F); data(0x00); data(0x00);
-}
-
-// Elecrow EPD_HW_Init_Fast (fast refresh: LUT loaded for a forced high temperature),
-// plus the RAM window/counters so the image lands exactly as in full mode.
-void Epd::initFast() {
-  delay(100);
-  digitalWrite(PIN_EPD_RST, LOW);
-  delay(10);
-  digitalWrite(PIN_EPD_RST, HIGH);
-  delay(10);
-  cmd(0x12);  // SWRESET
-  waitBusy("fast sw reset");
-  cmd(0x18); data(0x80);
-  cmd(0x22); data(0xB1);
-  cmd(0x20);
-  waitBusy("fast temp load");
-  cmd(0x1A); data(0x64); data(0x00);
-  cmd(0x22); data(0x91);
-  cmd(0x20);
-  waitBusy("fast lut load");
-  cmd(0x11); data(0x03);
-  cmd(0x44); data(0x00); data(0x0F);
-  cmd(0x45); data(0x00); data(0x00); data(0xF9); data(0x00);
-  cmd(0x4E); data(0x00);
-  cmd(0x4F); data(0x00); data(0x00);
-}
-
-// Elecrow EPD_DisplayImage: canvas -> panel RAM (bit 0 = black).
-// Panel column = canvas y, panel row = 249 - canvas x ("USE_HORIZONTIAL 2" mapping).
-// Reads the canvas's raw (unrotated, 250 x 122) buffer, so landscape and portrait
-// drawings both reach the panel correctly.
-void Epd::writeImage() {
+// Canvas -> panel RAM. Panel column = canvas y, panel row = 249 - canvas x (Elecrow's
+// "USE_HORIZONTIAL 2"). Reads the canvas's raw 250 x 122 buffer, so landscape and
+// portrait drawings both land correctly.
+void Epd::writeImage(bool oneIsBlack) {
   const uint8_t *buf = canvas.getBuffer();
   const uint16_t stride = (SCREEN_W + 7) / 8;
-  cmd(0x3C);
-  data(0x01);
-  cmd(0x24);
   for (uint16_t row = 0; row < kPanelH; row++) {
     int16_t cx = SCREEN_W - 1 - row;
     for (uint16_t b = 0; b < kRowBytes; b++) {
-      uint8_t out = 0xFF;
+      uint8_t black = 0;
       for (uint8_t bit = 0; bit < 8; bit++) {
         int16_t cy = b * 8 + bit;
-        if (cy < kPanelW && (buf[cy * stride + cx / 8] & (0x80 >> (cx & 7)))) out &= ~(0x80 >> bit);
+        if (cy < kPanelW && (buf[cy * stride + cx / 8] & (0x80 >> (cx & 7)))) black |= 0x80 >> bit;
       }
-      data(out);
+      data(oneIsBlack ? black : (uint8_t)~black);
     }
   }
 }
 
-void Epd::show(bool full) {
-  // Fast refresh never finished on real hardware (panel stayed busy, nothing drawn),
-  // so every update uses the full refresh Elecrow's firmware uses at startup.
-  full = true;
-  powerOn();
-  uint32_t t0 = millis();
-  if (full) initFull();
-  else initFast();
-  writeImage();
-  cmd(0x22);
-  data(full ? 0xF4 : 0xC7);  // Elecrow EPD_Update (full) / EPD_Update_Fast
+// ---- SSD1680 (Elecrow EPD_Init / EPD_DisplayImage / EPD_Update) ----
+void Epd::showSsd1680() {
+  waitIdle("hw reset", 2000);
+  cmd(0x12);  // software reset
+  waitIdle("sw reset", 2000);
+  cmd(0x01); data(0xF9); data(0x00); data(0x00);  // 250 gates
+  cmd(0x11); data(0x03);                          // data entry X+, Y+
+  cmd(0x44); data(0x00); data(0x0F);              // RAM X 0..15
+  cmd(0x45); data(0x00); data(0x00); data(0xF9); data(0x00);  // RAM Y 0..249
+  cmd(0x3C); data(0x01);                          // border
+  cmd(0x18); data(0x80);                          // internal temperature sensor
+  cmd(0x4E); data(0x00);
+  cmd(0x4F); data(0x00); data(0x00);
+  cmd(0x24);
+  writeImage(false);  // SSD1680: 0 = black
+  cmd(0x22); data(0xF4);
   cmd(0x20);
-  waitBusy(full ? "full refresh" : "fast refresh", 30000);
-  Serial.printf("[epd] %s refresh done in %u ms\n", full ? "full" : "fast", (unsigned)(millis() - t0));
+  waitIdle("full refresh", 30000);
 }
 
-// Elecrow EPD_Sleep, then cut the panel's power
+// ---- JD79661 (Elecrow v1.2 EPD_Init / EPD_DisplayImage / lut_GC / EPD_Update) ----
+void Epd::showJd79661() {
+  cmd(0x00); data(0xF7); data(0x8A);  // panel setting (scan directions)
+  cmd(0x01); data(0x03); data(0x00); data(0x3F); data(0x3F); data(0x03);  // power setting
+  cmd(0x03); data(0x00);
+  cmd(0x06); data(0x27); data(0x27); data(0x2F);  // booster soft start
+  cmd(0x30); data(0x0D);                          // PLL
+  cmd(0x60); data(0x22);
+  cmd(0x82); data(0x07);                          // VCOM
+  cmd(0xE3); data(0x88);
+  cmd(0x41); data(0x00);
+  cmd(0x61); data(0x80); data(0x00); data(0xFA);  // resolution 128 x 250
+  cmd(0x65); data(0x00); data(0x00); data(0x00);
+  cmd(0x50); data(0xD7);                          // VCOM/data interval (image polarity)
+  cmd(0x13);
+  writeImage(true);  // JD79661 with 0x50=D7: 1 = black
+
+  auto lut = [this](uint8_t reg, const uint8_t *t) {
+    cmd(reg);
+    for (uint8_t i = 0; i < 56; i++) data(t[i]);
+  };
+  lut(0x20, kR20_GC);
+  lut(0x21, kR21_GC);
+  lut(0x24, kR24_GC);
+  // Elecrow alternates the R22/R23 tables on every refresh
+  if (rtcLutFlip == 0) { lut(0x22, kR22_GC); lut(0x23, kR23_GC); }
+  else                 { lut(0x23, kR22_GC); lut(0x22, kR23_GC); }
+  rtcLutFlip ^= 1;
+
+  cmd(0x17); data(0xA5);  // power on, refresh, power off
+  waitIdle("full refresh", 30000);
+}
+
+void Epd::show(bool full) {
+  (void)full;  // every update is a full refresh (reliable on both controllers)
+  powerOn();
+  uint32_t t0 = millis();
+  if (reset() == JD79661) showJd79661();
+  else showSsd1680();
+  Serial.printf("[epd] refresh done in %u ms\n", (unsigned)(millis() - t0));
+}
+
+// Panel deep sleep, then cut the panel's power
 void Epd::powerOff() {
   if (!powered) return;
   // never cut power in the middle of a refresh
   uint32_t t0 = millis();
-  while (digitalRead(PIN_EPD_BUSY) == HIGH && millis() - t0 < 30000) delay(5);
-  cmd(0x10);  // deep sleep mode 1
-  data(0x01);
-  cmd(0x3C);
-  data(0x01);
+  while (rtcChip != UNKNOWN && busyNow(rtcChip) && millis() - t0 < 30000) delay(5);
+  if (rtcChip == JD79661) {
+    cmd(0x07); data(0xA5);  // deep sleep
+  } else if (rtcChip == SSD1680) {
+    cmd(0x10); data(0x01);  // deep sleep mode 1
+  }
   delay(20);
   // Don't back-power the panel through the data lines
   const int pins[] = {PIN_EPD_SCK, PIN_EPD_MOSI, PIN_EPD_CS, PIN_EPD_DC, PIN_EPD_RST};
   for (int p : pins) pinMode(p, INPUT);
   digitalWrite(PIN_EPD_POWER, LOW);
   powered = false;
-}
-
-// ---- diagnostics (test builds) ----
-// Reads BUSY with the internal pull-up and pull-down: if the reading just follows the
-// pull, nothing is driving the line (ribbon not seated / panel not powered).
-static int busyWithPull(int mode) {
-  pinMode(PIN_EPD_BUSY, mode);
-  delayMicroseconds(200);
-  int v = digitalRead(PIN_EPD_BUSY);
-  pinMode(PIN_EPD_BUSY, INPUT);
-  return v;
-}
-
-static void busyReport(const char *when) {
-  int up = busyWithPull(INPUT_PULLUP), down = busyWithPull(INPUT_PULLDOWN);
-  const char *verdict = (up == 1 && down == 0) ? "FLOATING - nothing drives BUSY (ribbon/power?)"
-                        : (up == down)          ? (up ? "driven HIGH (busy)" : "driven LOW (idle)")
-                                                : "odd";
-  Serial.printf("[diag] %-26s BUSY pull-up=%d pull-down=%d -> %s\n", when, up, down, verdict);
-}
-
-void Epd::selfTest() {
-  Serial.println("[diag] ---- e-paper connection test ----");
-  pinMode(PIN_EPD_POWER, OUTPUT);
-  digitalWrite(PIN_EPD_POWER, LOW);
-  pinMode(PIN_EPD_RST, OUTPUT);
-  digitalWrite(PIN_EPD_RST, HIGH);
-  delay(200);
-  busyReport("panel power OFF:");
-  powered = false;
-  powerOn();
-  delay(200);
-  busyReport("panel power ON, idle:");
-  digitalWrite(PIN_EPD_RST, LOW);
-  delay(10);
-  busyReport("reset held LOW:");
-  digitalWrite(PIN_EPD_RST, HIGH);
-  uint32_t t0 = millis();
-  int last = digitalRead(PIN_EPD_BUSY), changes = 0;
-  while (millis() - t0 < 2000) {
-    int v = digitalRead(PIN_EPD_BUSY);
-    if (v != last && changes < 8) {
-      Serial.printf("[diag]   after reset: BUSY -> %d at %u ms\n", v, (unsigned)(millis() - t0));
-      changes++;
-    }
-    last = v;
-  }
-  busyReport("2 s after reset:");
-  cmd(0x12);
-  delay(5);
-  busyReport("5 ms after SW reset cmd:");
-  delay(500);
-  busyReport("0.5 s after SW reset cmd:");
-  Serial.println("[diag] ---- end of test ----");
 }
