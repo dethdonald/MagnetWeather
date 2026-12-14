@@ -15,11 +15,14 @@ class Epd {
   void powerOff();  // panel deep sleep + cut power rail
 
  private:
-  void reset();
-  void waitBusy(uint32_t timeoutMs = 10000);
+  void hwReset();
+  bool waitBusy(const char *step, uint32_t timeoutMs = 10000);
+  void bus(uint8_t d);
   void cmd(uint8_t c);
   void data(uint8_t d);
-  void initPanel(bool fast);
+  void initFull();
+  void initFast();
+  void writeImage();
   bool powered = false;
 };
 
