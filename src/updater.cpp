@@ -45,6 +45,7 @@ UpdateInfo updaterCheck(const String &repo, const String &token) {
     info.error = "Could not start request";
     return info;
   }
+  http.useHTTP10(true);  // plain (not chunked) body so the JSON parser can stream it
   addGithubHeaders(http, token, "application/vnd.github+json");
   int code = http.GET();
   if (code != 200) {
@@ -119,6 +120,7 @@ bool updaterInstall(const UpdateInfo &info, const String &token, String &error) 
     error = "Could not start download";
     return false;
   }
+  http.useHTTP10(true);  // plain body with a length, streamed straight into flash
   http.addHeader("User-Agent", "weather-magnet");
   int code = http.GET();
   if (code != 200) {

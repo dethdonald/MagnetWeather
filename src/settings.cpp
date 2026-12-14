@@ -23,6 +23,7 @@ void settingsLoad() {
   settings.githubToken = prefs.getString("tok", "");
   settings.autoUpdate = prefs.getBool("autoup", true);
   settings.rotation = prefs.getUChar("rot", 0) & 3;
+  settings.dark = prefs.getBool("dark", false);
   prefs.end();
   if (settings.intervalMin < 10) settings.intervalMin = 10;
   if (settings.battMah < 100) settings.battMah = 100;
@@ -48,5 +49,6 @@ void settingsSave() {
   prefs.putString("tok", settings.githubToken);
   prefs.putBool("autoup", settings.autoUpdate);
   prefs.putUChar("rot", settings.rotation);
+  prefs.putBool("dark", settings.dark);
   prefs.end();
 }

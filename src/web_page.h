@@ -53,6 +53,7 @@ a{color:var(--acc)}
 <div><label>Units</label><select id="units"><option value="F">°F, mph</option><option value="C">°C, km/h</option></select></div>
 <div><label>Screen</label><select id="rot"><option value="0">Landscape</option><option value="1">Portrait</option><option value="2">Landscape, flipped</option><option value="3">Portrait, flipped</option></select></div>
 </div>
+<label>Colors</label><select id="dark"><option value="0">Black on white</option><option value="1">White on black</option></select>
 <div class="msg" style="color:var(--mut)">Tip: roll the side wheel to turn the screen any time.</div>
 <label>Update every</label>
 <select id="interval"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="180">3 hours</option></select>
@@ -105,7 +106,7 @@ async function load(){
  $('ssid').value=s.ssid;$('passHint').textContent=s.hasPass?'(saved)':'';
  $('placeNow').textContent=s.place||(s.lat!=null?s.lat+', '+s.lon:'not set');
  if(s.lat!=null){$('lat').value=s.lat;$('lon').value=s.lon}
- $('units').value=s.fahrenheit?'F':'C';$('rot').value=s.rotation;
+ $('units').value=s.fahrenheit?'F':'C';$('rot').value=s.rotation;$('dark').value=s.dark?'1':'0';
  $('interval').value=s.interval;$('qs').value=s.quietStart;$('qe').value=s.quietEnd;
  $('inoff').value=s.indoorOffset;$('warnd').value=s.warnDays;$('mah').value=s.battMah;$('slpua').value=s.sleepUa;
  $('repo').value=s.repo;$('tokHint').textContent=s.hasToken?'(saved)':'';$('autoup').checked=s.autoUpdate;
@@ -167,7 +168,7 @@ function collect(){
  const lat=parseFloat($('lat').value),lon=parseFloat($('lon').value);
  const b={ssid:$('ssid').value,pass:$('pass').value,fahrenheit:$('units').value=='F',
  interval:+$('interval').value,quietStart:+$('qs').value,quietEnd:+$('qe').value,indoorOffset:+$('inoff').value||0,
- warnDays:+$('warnd').value||7,battMah:+$('mah').value||1000,sleepUa:+$('slpua').value||150,repo:$('repo').value.trim(),tok:$('tok').value,autoUpdate:$('autoup').checked,rotation:+$('rot').value};
+ warnDays:+$('warnd').value||7,battMah:+$('mah').value||1000,sleepUa:+$('slpua').value||150,repo:$('repo').value.trim(),tok:$('tok').value,autoUpdate:$('autoup').checked,rotation:+$('rot').value,dark:$('dark').value==='1'};
  if(pick){b.place=pick.name;if(!pick.pending){b.lat=+pick.lat;b.lon=+pick.lon}else{b.lat=null;b.lon=null}}
  else if(!isNaN(lat)&&!isNaN(lon)){b.lat=lat;b.lon=lon}
  return b}

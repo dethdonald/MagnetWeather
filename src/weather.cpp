@@ -36,6 +36,9 @@ static bool httpGetJson(const String &url, JsonDocument &doc, JsonDocument *filt
   http.setTimeout(10000);
   http.setConnectTimeout(6000);
   if (!http.begin(url)) return false;
+  // HTTP/1.0 => the server sends the body plainly instead of in "chunked" pieces,
+  // which the JSON parser can't read straight from the stream.
+  http.useHTTP10(true);
   const char *keys[] = {"Date"};
   http.collectHeaders(keys, 1);
   int code = http.GET();
