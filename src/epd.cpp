@@ -197,3 +197,57 @@ void Epd::powerOff() {
   digitalWrite(PIN_EPD_POWER, LOW);
   powered = false;
 }
+
+// ---- diagnostics (test builds) ----
+// Reads BUSY with the internal pull-up and pull-down: if the reading just follows the
+// pull, nothing is driving the line (ribbon not seated / panel not powered).
+static int busyWithPull(int mode) {
+  pinMode(PIN_EPD_BUSY, mode);
+  delayMicroseconds(200);
+  int v = digitalRead(PIN_EPD_BUSY);
+  pinMode(PIN_EPD_BUSY, INPUT);
+  return v;
+}
+
+static void busyReport(const char *when) {
+  int up = busyWithPull(INPUT_PULLUP), down = busyWithPull(INPUT_PULLDOWN);
+  const char *verdict = (up == 1 && down == 0) ? "FLOATING - nothing drives BUSY (ribbon/power?)"
+                        : (up == down)          ? (up ? "driven HIGH (busy)" : "driven LOW (idle)")
+                                                : "odd";
+  Serial.printf("[diag] %-26s BUSY pull-up=%d pull-down=%d -> %s\n", when, up, down, verdict);
+}
+
+void Epd::selfTest() {
+  Serial.println("[diag] ---- e-paper connection test ----");
+  pinMode(PIN_EPD_POWER, OUTPUT);
+  digitalWrite(PIN_EPD_POWER, LOW);
+  pinMode(PIN_EPD_RST, OUTPUT);
+  digitalWrite(PIN_EPD_RST, HIGH);
+  delay(200);
+  busyReport("panel power OFF:");
+  powered = false;
+  powerOn();
+  delay(200);
+  busyReport("panel power ON, idle:");
+  digitalWrite(PIN_EPD_RST, LOW);
+  delay(10);
+  busyReport("reset held LOW:");
+  digitalWrite(PIN_EPD_RST, HIGH);
+  uint32_t t0 = millis();
+  int last = digitalRead(PIN_EPD_BUSY), changes = 0;
+  while (millis() - t0 < 2000) {
+    int v = digitalRead(PIN_EPD_BUSY);
+    if (v != last && changes < 8) {
+      Serial.printf("[diag]   after reset: BUSY -> %d at %u ms\n", v, (unsigned)(millis() - t0));
+      changes++;
+    }
+    last = v;
+  }
+  busyReport("2 s after reset:");
+  cmd(0x12);
+  delay(5);
+  busyReport("5 ms after SW reset cmd:");
+  delay(500);
+  busyReport("0.5 s after SW reset cmd:");
+  Serial.println("[diag] ---- end of test ----");
+}

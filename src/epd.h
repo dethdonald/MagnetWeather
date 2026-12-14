@@ -13,6 +13,7 @@ class Epd {
   // full = true: slow full refresh (clears ghosting); false: fast refresh (~1.5 s)
   void show(bool full);
   void powerOff();  // panel deep sleep + cut power rail
+  void selfTest();  // serial-log diagnostics for the panel connection
 
  private:
   void hwReset();
