@@ -43,11 +43,27 @@ static bool parseBody(JsonDocument &doc) {
   return !deserializeJson(doc, server.arg("plain"));
 }
 
+static bool hotspotOn = false;
+
+// The setup hotspot is only needed when the device can't reach the saved Wi-Fi
+// (first setup, wrong password, network gone). Otherwise setup mode just stays
+// awake on the home network and the page is reached at the device's address.
+static void startHotspot() {
+  if (hotspotOn) return;
+  Serial.println("[setup] starting hotspot");
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
+  WiFi.softAP(ap.c_str());
+  dns.start(53, "*", IPAddress(192, 168, 4, 1));
+  hotspotOn = true;
+}
+
 static void redrawSetupScreen() {
   String ip = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : "";
-  if (ip == shownStaIp) return;
-  shownStaIp = ip;
-  drawSetupScreen(epd.canvas, ap.c_str(), ip.c_str(), FW_VERSION);
+  String key = ip + (hotspotOn ? "+ap" : "");
+  if (key == shownStaIp) return;
+  shownStaIp = key;
+  drawSetupScreen(epd.canvas, hotspotOn ? ap.c_str() : "", ip.c_str(), FW_VERSION);
   epd.show(false);
 }
 
@@ -294,7 +310,7 @@ static void handleRoot() { server.send_P(200, "text/html", WEB_PAGE); }
 
 static void handleNotFound() {
   // Captive portal: send every unknown URL to the setup page
-  server.sendHeader("Location", "http://192.168.4.1/", true);
+  server.sendHeader("Location", hotspotOn ? "http://192.168.4.1/" : "/", true);
   server.send(302, "text/plain", "");
 }
 
@@ -305,15 +321,16 @@ void runSetupMode() {
   ap = apName();
 
   WiFi.persistent(false);
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-  WiFi.softAP(ap.c_str());
   if (settings.hasWifi()) {
+    WiFi.mode(WIFI_STA);
     WiFi.begin(settings.ssid.c_str(), settings.pass.c_str());
     uint32_t t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 8000) delay(100);
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(100);
   }
-  dns.start(53, "*", IPAddress(192, 168, 4, 1));
+  if (WiFi.status() == WL_CONNECTED)
+    Serial.printf("[setup] on home Wi-Fi, settings at http://%s\n", WiFi.localIP().toString().c_str());
+  else
+    startHotspot();
   if (MDNS.begin("weathermagnet")) MDNS.addService("http", "tcp", 80);
 
   server.on("/", HTTP_GET, handleRoot);
@@ -333,8 +350,16 @@ void runSetupMode() {
   redrawSetupScreen();
 
   uint32_t lastScreenCheck = millis();
+  uint32_t offlineSince = 0;
   while (true) {
-    dns.processNextRequest();
+    if (hotspotOn) dns.processNextRequest();
+    // Lost the home Wi-Fi (or switched to a network that doesn't work): bring up
+    // the hotspot after 20 s so the page can still be reached.
+    if (!hotspotOn) {
+      if (WiFi.status() == WL_CONNECTED) offlineSince = 0;
+      else if (!offlineSince) offlineSince = millis();
+      else if (millis() - offlineSince > 20000) startHotspot();
+    }
     server.handleClient();
     if (installPending) doInstall();
     if (millis() - lastScreenCheck > 5000) {
