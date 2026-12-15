@@ -132,10 +132,10 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
   digitalWrite(PIN_EPD_POWER, LOW);
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, chargeLedOn() ? HIGH : LOW);
-  // On USB power, wake every 2 minutes (no Wi-Fi, no screen) to keep the LED current;
-  // the real refresh still happens when it was due.
+  // While charging, wake every 2 minutes (no Wi-Fi, no screen) to keep the LED
+  // current; the real refresh still happens when it was due.
   rtcUsbCheck = false;
-  if (usbPowered() && timeValid() && seconds > USB_CHECK_SECS + 60) {
+  if (chargeLedOn() && timeValid() && seconds > USB_CHECK_SECS + 60) {
     rtcRefreshAt = (uint32_t)time(nullptr) + seconds;
     rtcUsbCheck = true;
     seconds = USB_CHECK_SECS;
@@ -241,7 +241,6 @@ void setup() {
 
   settingsLoad();
   battlifeBegin();
-  bool usb = chargeUpdate();
   epd.canvas.setRotation(settings.rotation);
   for (gpio_num_t p : WHEEL_PINS) {  // hand the wheel pins back from the RTC domain
     rtc_gpio_deinit(p);
@@ -253,6 +252,7 @@ void setup() {
   // Short wake only to check USB power / the LED: back to sleep until the refresh
   if (cause == ESP_SLEEP_WAKEUP_TIMER && rtcUsbCheck && timeValid() &&
       (uint32_t)time(nullptr) + 30 < rtcRefreshAt) {
+    chargeUpdate(readBattery());
     sleepFor(rtcRefreshAt - (uint32_t)time(nullptr));
   }
   if (coldBoot) {
@@ -287,6 +287,7 @@ void setup() {
   startSafetyTimer();
 
   BatteryReading batt = readBattery();
+  bool usb = chargeUpdate(batt);
   IndoorReading indoor = readIndoor();
   Serial.printf("[main] battery %s %.0f%% %.2fV%s, indoor %s %.1fC\n", batt.present ? "ok" : "none",
                 batt.percent, batt.volts, batt.charging ? " charging" : "", indoor.ok ? "ok" : "none",
