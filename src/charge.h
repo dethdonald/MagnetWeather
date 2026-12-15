@@ -1,16 +1,11 @@
 #pragma once
 #include <Arduino.h>
+#include "sensors.h"
 
-// USB power detection and the charge LED.
-//
-// The board has no charge-status pin, but its USB-serial chip (CH340K) is powered from
-// USB: with a cable plugged in it holds its TX line high, which reaches the ESP32's
-// RX pin (GPIO 44) through a level shifter. Unplugged, the shifter pulls GPIO 44 low.
-//
-// The LED is on while USB power is present, until the battery should be full
-// (capacity / 333 mA charge current, plus margin). Then the LED goes off and the
-// battery estimate is reset as if "I just charged the battery" was pressed.
-bool usbPowered();
-// Call once per wake: updates the LED and the charging timer. Returns USB present.
-bool chargeUpdate();
-bool chargeLedOn();  // what the LED should show while asleep
+// Charge LED. The board itself can't tell when it is charging (the charger's status
+// pin isn't connected and USB power doesn't reach any readable pin), so this needs
+// the optional MAX17048 battery gauge: it reports the charge rate, and the LED is
+// on while that is positive and the battery is below 99 %. Without a gauge the
+// LED stays off.
+bool chargeUpdate(const BatteryReading &batt);  // call once per wake
+bool chargeLedOn();                             // LED state to keep while asleep
