@@ -300,6 +300,19 @@ void drawSetupScreen(Adafruit_GFX &g, const char *apName, const char *staIp, con
   g.fillRect(0, 0, 250, 24, BLK);
   text(g, &HandTitle, 6, 19, "Setup mode", WHT);
   textRight(g, &HandForecast, 246, 16, version, WHT);
+  if (!apName || !*apName) {
+    // On the home Wi-Fi: no hotspot, the page is at the device's address
+    text(g, &HandBold, 4, 44, "Settings page:");
+    char url[40];
+    snprintf(url, sizeof url, "http://%s", staIp ? staIp : "");
+    const GFXfont *uf = textWidth(g, &HandTitle, url) <= 242 ? &HandTitle : &HandText;
+    text(g, uf, 4, 70, url);
+    text(g, &HandSmall, 4, 90, "or http://weathermagnet.local");
+    const char *done = "Press Save on the page to finish";
+    const GFXfont *df = textWidth(g, &HandSmall, done) <= 244 ? &HandSmall : &HandForecast;
+    text(g, df, 4, 116, done);
+    return;
+  }
   text(g, &HandBold, 4, 42, "1. Join Wi-Fi:");
   text(g, &HandText, 20, 58, apName);
   const char *open = "2. Open:";
