@@ -162,6 +162,11 @@ void Epd::showJd79661() {
   cmd(0x61); data(0x80); data(0x00); data(0xFA);  // resolution 128 x 250
   cmd(0x65); data(0x00); data(0x00); data(0x00);
   cmd(0x50); data(0xD7);                          // VCOM/data interval (image polarity)
+  // "Old" image = all white, as in Elecrow's first refresh after EPD_Clear. Left
+  // unwritten it holds random data after a reset, and the waveform then drives
+  // each pixel from a random start, which looks like noise while refreshing.
+  cmd(0x10);
+  for (uint16_t i = 0; i < kPanelH * kRowBytes; i++) data(0xFF);
   cmd(0x13);
   writeImage(false);  // JD79661 with 0x50=D7: 0 = black (seen on a V1.2 board)
 

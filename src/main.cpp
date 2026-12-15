@@ -12,6 +12,7 @@
 #include <esp_timer.h>
 #include <time.h>
 #include "battlife.h"
+#include "charge.h"
 #include "display.h"
 #include "epd.h"
 #include "net.h"
@@ -37,6 +38,9 @@ RTC_DATA_ATTR static bool rtcChargeScreenShown = false;
 RTC_DATA_ATTR static bool rtcWarningShown = false;
 RTC_DATA_ATTR static bool rtcLastFetchOk = false;
 RTC_DATA_ATTR static uint32_t rtcNextWakeAt = 0;  // UTC epoch of the next scheduled refresh
+RTC_DATA_ATTR static uint32_t rtcRefreshAt = 0;   // next refresh while short USB checks run
+RTC_DATA_ATTR static bool rtcUsbCheck = false;    // this timer wake is only a USB/LED check
+static const uint32_t USB_CHECK_SECS = 120;
 
 // The side wheel: press (refresh / hold for setup) and roll up / down (rotate screen)
 static const gpio_num_t WHEEL_PINS[] = {(gpio_num_t)PIN_BTN_WAKE, (gpio_num_t)PIN_BTN_UP,
@@ -123,11 +127,19 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
   wifiOff();
   Serial.printf("[main] sleeping %u s\n", seconds);
   Serial.flush();
-  // Keep the display rail and LED off during deep sleep
+  // Keep the display rail off and the LED as the charge state says during deep sleep
   pinMode(PIN_EPD_POWER, OUTPUT);
   digitalWrite(PIN_EPD_POWER, LOW);
   pinMode(PIN_LED, OUTPUT);
-  digitalWrite(PIN_LED, LOW);
+  digitalWrite(PIN_LED, chargeLedOn() ? HIGH : LOW);
+  // On USB power, wake every 2 minutes (no Wi-Fi, no screen) to keep the LED current;
+  // the real refresh still happens when it was due.
+  rtcUsbCheck = false;
+  if (usbPowered() && timeValid() && seconds > USB_CHECK_SECS + 60) {
+    rtcRefreshAt = (uint32_t)time(nullptr) + seconds;
+    rtcUsbCheck = true;
+    seconds = USB_CHECK_SECS;
+  }
   gpio_hold_en((gpio_num_t)PIN_EPD_POWER);
   gpio_hold_en((gpio_num_t)PIN_LED);
   gpio_deep_sleep_hold_en();
@@ -139,7 +151,7 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);  // keeps the pull-ups on
   esp_sleep_enable_ext1_wakeup(WHEEL_MASK, ESP_EXT1_WAKEUP_ANY_LOW);
   if (seconds > 0) esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
-  rtcNextWakeAt = timeValid() ? (uint32_t)time(nullptr) + seconds : 0;
+  rtcNextWakeAt = rtcUsbCheck ? rtcRefreshAt : (timeValid() ? (uint32_t)time(nullptr) + seconds : 0);
   esp_deep_sleep_start();
 }
 
@@ -224,11 +236,12 @@ void setup() {
   gpio_hold_dis((gpio_num_t)PIN_EPD_POWER);
   gpio_hold_dis((gpio_num_t)PIN_LED);
   pinMode(PIN_LED, OUTPUT);
-  digitalWrite(PIN_LED, LOW);
+  digitalWrite(PIN_LED, chargeLedOn() ? HIGH : LOW);
   Serial.printf("\n[main] Weather Magnet %s\n", FW_VERSION);
 
   settingsLoad();
   battlifeBegin();
+  bool usb = chargeUpdate();
   epd.canvas.setRotation(settings.rotation);
   for (gpio_num_t p : WHEEL_PINS) {  // hand the wheel pins back from the RTC domain
     rtc_gpio_deinit(p);
@@ -237,6 +250,11 @@ void setup() {
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   uint64_t wheel = cause == ESP_SLEEP_WAKEUP_EXT1 ? esp_sleep_get_ext1_wakeup_status() : 0;
   bool coldBoot = cause == ESP_SLEEP_WAKEUP_UNDEFINED;
+  // Short wake only to check USB power / the LED: back to sleep until the refresh
+  if (cause == ESP_SLEEP_WAKEUP_TIMER && rtcUsbCheck && timeValid() &&
+      (uint32_t)time(nullptr) + 30 < rtcRefreshAt) {
+    sleepFor(rtcRefreshAt - (uint32_t)time(nullptr));
+  }
   if (coldBoot) {
     rtcWx.valid = false;
     rtcRefreshes = 0;
@@ -275,7 +293,7 @@ void setup() {
                 indoor.tempC);
 
   // Nearly empty: show "please charge" once, then only wake hourly to check
-  if (batt.present && batt.percent <= CRITICAL_BATT_PCT && !batt.charging) {
+  if (batt.present && batt.percent <= CRITICAL_BATT_PCT && !batt.charging && !usb) {
     if (!rtcChargeScreenShown) {
       drawChargeScreen(epd.canvas, batt);
       epd.show(true);
