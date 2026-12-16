@@ -266,7 +266,7 @@ void setup() {
   bool setup = !settings.hasWifi() || (!settings.hasLocation() && settings.place.isEmpty());
   bool rolled = wheel & ((1ULL << PIN_BTN_UP) | (1ULL << PIN_BTN_DOWN));
   if (rolled && !(wheel & (1ULL << PIN_BTN_WAKE)) && !setup) {
-    rotateAndRedraw((wheel & (1ULL << PIN_BTN_UP)) ? +1 : -1);
+    rotateAndRedraw((wheel & (1ULL << PIN_BTN_UP)) ? -1 : +1);  // screen turns with the wheel
   }
   if ((wheel & (1ULL << PIN_BTN_WAKE)) || coldBoot) {
     Press p = checkWheelHold();
