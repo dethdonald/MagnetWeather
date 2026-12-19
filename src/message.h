@@ -12,3 +12,4 @@ static const size_t MESSAGE_MAX = 64;
 void messageFetch();               // call with Wi-Fi up; keeps the old one if it fails
 const char *messageActive();       // text to show now, or nullptr
 uint32_t messageExpiresAt();       // UTC expiry of the active message (0 = none)
+const char *messageStatus();       // what the last check found, for the setup page
