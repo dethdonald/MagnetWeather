@@ -90,6 +90,13 @@ The magnet picks it up at its next weather refresh and takes it down when it exp
 (it wakes for that if needed). About 30 characters fit; longer ones are cut short. The
 charge warning, when it shows, takes the bar instead.
 
+## Holidays
+
+On a holiday the top bar shows a line like "Happy Thanksgiving!" all day. The standard US
+holidays are built in (plus Maine's Patriots' Day). On the setup page, open
+**Holidays & your own dates** to switch each one on or off, change its text, and add
+your own yearly dates (birthdays, anniversaries). A remote message comes first.
+
 ## Charge warning
 
 The screen shows **Charge me in ~N days** when the battery is expected to run out

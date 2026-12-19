@@ -14,6 +14,7 @@
 #include "battlife.h"
 #include "charge.h"
 #include "message.h"
+#include "holidays.h"
 #include "display.h"
 #include "epd.h"
 #include "net.h"
@@ -212,7 +213,9 @@ static void drawMain(const IndoorReading &indoor, const BatteryReading &batt, bo
   s.indoor = indoor;
   s.stale = !fetchOk;
   s.warning = rtcWarningShown ? warn : nullptr;
+  holidaysSetUtcOffset(rtcWx.utcOffset);
   s.message = messageActive();
+  if (!s.message) s.message = holidayToday();
   s.fahrenheit = settings.fahrenheit;
   s.indoorOffset = settings.indoorOffset;
   s.dividerSeed = esp_random();
@@ -250,6 +253,7 @@ void setup() {
   Serial.printf("\n[main] Weather Magnet %s\n", FW_VERSION);
 
   settingsLoad();
+  holidaysSetUtcOffset(rtcWx.utcOffset);
   battlifeBegin();
   epd.canvas.setRotation(settings.rotation);
   for (gpio_num_t p : WHEEL_PINS) {  // hand the wheel pins back from the RTC domain

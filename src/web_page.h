@@ -80,6 +80,7 @@ a{color:var(--acc)}
 <section><h2>Messages</h2>
 <label>Message gist ID <span style="color:var(--mut)">(from the Magnet Message app)</span></label><input id="gist" placeholder="leave empty for no messages" autocapitalize="off">
 <div class="msg" style="color:var(--mut)">Messages show in the top bar until they expire. New ones appear at the next refresh.</div>
+<div class="msg"><a href="/holidays">Holidays &amp; your own dates &rarr;</a></div>
 </section>
 <section><h2>Updates</h2>
 <label>GitHub repository (owner/repo)</label><input id="repo" placeholder="yourname/weather-magnet" autocapitalize="off">

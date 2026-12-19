@@ -15,6 +15,8 @@
 #include "updater.h"
 #include "weather.h"
 #include "web_page.h"
+#include "web_holidays.h"
+#include "holidays.h"
 
 static WebServer server(80);
 static DNSServer dns;
@@ -309,6 +311,22 @@ static void handleCharged() {
 }
 
 static void handleRoot() { server.send_P(200, "text/html", WEB_PAGE); }
+static void handleHolidayPage() { server.send_P(200, "text/html", HOLIDAY_PAGE); }
+
+static void handleHolidaysGet() {
+  JsonDocument d;
+  holidaysToJson(d);
+  sendJson(d);
+}
+
+static void handleHolidaysSave() {
+  JsonDocument b;
+  if (!parseBody(b)) return sendError("Bad request");
+  if (!holidaysFromJson(b["items"])) return sendError("Couldn't save (too many or too long?)");
+  JsonDocument d;
+  d["ok"] = true;
+  sendJson(d);
+}
 
 static void handleNotFound() {
   // Captive portal: send every unknown URL to the setup page
@@ -337,6 +355,9 @@ void runSetupMode() {
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/state", HTTP_GET, handleState);
+  server.on("/holidays", HTTP_GET, handleHolidayPage);
+  server.on("/api/holidays", HTTP_GET, handleHolidaysGet);
+  server.on("/api/holidays", HTTP_POST, handleHolidaysSave);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/connect", HTTP_POST, handleConnect);
   server.on("/api/geocode", HTTP_GET, handleGeocode);
