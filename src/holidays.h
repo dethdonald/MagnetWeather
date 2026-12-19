@@ -11,6 +11,7 @@ static const size_t HOLIDAY_CUSTOM_MAX = 30;
 
 void holidaysSetUtcOffset(int32_t seconds);   // local time = UTC + this
 const char *holidayToday();                    // text for today, or nullptr
+const char *holidayTodayId();                  // built-in holiday id for today (symbol), or nullptr
 // Setup page "Try it": pretend today is y-m-d (y = 0 goes back to the real date)
 void holidaysPreviewDate(int y, int m, int d);
 bool holidaysPreviewing();

@@ -151,6 +151,18 @@ void drawHouse(Adafruit_GFX &g, int x, int y, int) {
   g.drawBitmap(x, y, GFX_HOUSE, GFX_HOUSE_W, GFX_HOUSE_H, BLK);
 }
 
+void drawHouseOrHoliday(Adafruit_GFX &g, int x, int y, const char *holidayId) {
+  if (holidayId) {
+    for (const HolidayIcon *h = HOLIDAY_ICONS; h->id; h++) {
+      if (!strcmp(h->id, holidayId)) {
+        g.drawBitmap(x, y, h->bmp, 30, 30, BLK);
+        return;
+      }
+    }
+  }
+  drawHouse(g, x, y, 30);
+}
+
 void drawDrop(Adafruit_GFX &g, int x, int y, int h) {
   int r = h * 0.32f;
   g.fillCircle(x + r, y + h - r - 1, r, BLK);

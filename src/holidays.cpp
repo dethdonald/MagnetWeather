@@ -114,7 +114,14 @@ static String clip(const char *s) {
   return out;
 }
 
+static const char *todayId = nullptr;
+const char *holidayTodayId() {
+  holidayToday();
+  return todayId;
+}
+
 const char *holidayToday() {
+  todayId = nullptr;
   int y, m, d;
   if (!localDate(y, m, d)) return nullptr;
   static char buf[HOLIDAY_TEXT_MAX + 1];
@@ -134,7 +141,8 @@ const char *holidayToday() {
     JsonObjectConst o = cfg["o"][h.id];
     if (!(o["on"] | true)) continue;
     strlcpy(buf, o["t"] | h.text, sizeof buf);
-    if (buf[0]) return buf;
+    todayId = h.id;
+    return buf[0] ? buf : nullptr;
   }
   return nullptr;
 }

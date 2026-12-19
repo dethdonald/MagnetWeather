@@ -96,6 +96,9 @@ On a holiday the top bar shows a line like "Happy Thanksgiving!" all day. The st
 holidays are built in (plus Maine's Patriots' Day). On the setup page, open
 **Holidays & your own dates** to switch each one on or off, change its text, and add
 your own yearly dates (birthdays, anniversaries). A remote message comes first.
+On a built-in holiday its hand-drawn symbol (assets/holidays/<id>_30x30.png, then
+`python3 tools/png2icons.py`) replaces the house. **Try it on the screen** on that page
+previews any date.
 
 ## Charge warning
 

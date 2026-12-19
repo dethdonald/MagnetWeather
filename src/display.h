@@ -9,6 +9,7 @@ struct ScreenState {
   bool stale;              // last fetch failed; showing cached data
   const char *warning;     // charge warning banner text, or nullptr
   const char *message;     // remote message for the top bar, or nullptr
+  const char *holidayIcon; // holiday id whose symbol replaces the house, or nullptr
   bool fahrenheit;
   float indoorOffset;      // display units
   uint32_t dividerSeed;    // new value each refresh -> differently wobbly divider lines

@@ -215,6 +215,7 @@ static void drawMain(const IndoorReading &indoor, const BatteryReading &batt, bo
   s.warning = rtcWarningShown ? warn : nullptr;
   holidaysSetUtcOffset(rtcWx.utcOffset);
   s.message = messageActive();
+  s.holidayIcon = holidayTodayId();  // the day's symbol replaces the house
   if (!s.message || holidaysPreviewing()) {
     const char *h = holidayToday();
     if (h || holidaysPreviewing()) s.message = h;
