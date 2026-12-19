@@ -17,6 +17,7 @@
 #include "web_page.h"
 #include "web_holidays.h"
 #include "holidays.h"
+#include "message.h"
 
 static WebServer server(80);
 static DNSServer dns;
@@ -96,6 +97,7 @@ static void handleState() {
   s["sleepUa"] = settings.sleepUa;
   s["repo"] = settings.githubRepo;
   s["gist"] = settings.msgGist;
+  s["msgStatus"] = messageStatus();
   s["hasToken"] = settings.githubToken.length() > 0;
   s["autoUpdate"] = settings.autoUpdate;
   s["rotation"] = settings.rotation;
@@ -347,6 +349,22 @@ static void handleHolidayTest() {
   sendJson(d);
 }
 
+// "Check now" on the setup page: read the gist straight away (needs the home Wi-Fi)
+static void handleMessageCheck() {
+  JsonDocument b;
+  parseBody(b);
+  if (b["gist"].is<const char *>()) settings.msgGist = b["gist"].as<String>();
+  JsonDocument d;
+  if (WiFi.status() != WL_CONNECTED) {
+    d["status"] = "Not on the home Wi-Fi, so it can't reach GitHub from here";
+  } else {
+    messageFetch();
+    d["status"] = messageStatus();
+  }
+  d["ok"] = true;
+  sendJson(d);
+}
+
 static void handleHolidaysSave() {
   JsonDocument b;
   if (!parseBody(b)) return sendError("Bad request");
@@ -387,6 +405,7 @@ void runSetupMode() {
   server.on("/api/holidays", HTTP_GET, handleHolidaysGet);
   server.on("/api/holidays", HTTP_POST, handleHolidaysSave);
   server.on("/api/holidays/test", HTTP_POST, handleHolidayTest);
+  server.on("/api/message/check", HTTP_POST, handleMessageCheck);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/connect", HTTP_POST, handleConnect);
   server.on("/api/geocode", HTTP_GET, handleGeocode);

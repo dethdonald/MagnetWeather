@@ -79,7 +79,9 @@ a{color:var(--acc)}
 
 <section><h2>Messages</h2>
 <label>Message gist ID <span style="color:var(--mut)">(from the Magnet Message app)</span></label><input id="gist" placeholder="leave empty for no messages" autocapitalize="off">
-<div class="msg" style="color:var(--mut)">Messages show in the top bar until they expire. New ones appear at the next refresh.</div>
+<div class="row" style="margin-top:8px"><button onclick="msgCheck()">Check for a message now</button></div>
+<div class="msg" id="msgStatus"></div>
+<div class="msg" style="color:var(--mut)">Messages show in the top bar until they expire. The magnet checks at every weather refresh and when you press the wheel in (rolling it only turns the screen).</div>
 <div class="msg"><a href="/holidays">Holidays &amp; your own dates &rarr;</a></div>
 </section>
 <section><h2>Updates</h2>
@@ -128,7 +130,8 @@ function showStatus(){
  <span>Hotspot</span><b>${esc(st.apName)}</b>`;
  if(st.uploadError){$('updMsg').textContent='Update: '+st.uploadError;$('updMsg').className='msg bad'}
 }
-async function refresh(){st=Object.assign(st,await j('/api/state'));showStatus()}
+async function refresh(){st=Object.assign(st,await j('/api/state'));showStatus();if(st.msgStatus)$('msgStatus').textContent='Last check: '+st.msgStatus}
+async function msgCheck(){$('msgStatus').textContent='Checking…';const r=await post('/api/message/check',{gist:$('gist').value.trim()});$('msgStatus').textContent=r.status||r.error||'No answer'}
 async function scan(){
  $('ssidSel').innerHTML='<option>Scanning…</option>';
  const r=await j('/api/scan');let o='<option value="">Choose a network…</option>';
