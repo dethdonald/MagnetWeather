@@ -8,6 +8,7 @@ Each PNG must be 1-bit style black-on-white (or black on transparent):
 Names: clear_day clear_night partly_day partly_night cloudy fog drizzle rain freezing snow storm
 Night versions only need the 44 px size.
 Other graphics: assets/graphics/<name>_<W>x<H>.png -> GFX_<NAME> (+ GFX_<NAME>_W/_H).
+Holiday symbols: assets/holidays/<holiday id>_30x30.png -> HOLIDAY_ICONS table.
 
     python3 tools/png2icons.py
 """
@@ -77,6 +78,25 @@ for fn in sorted(os.listdir(GFX)) if os.path.isdir(GFX) else []:
         lines.append("  " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ",")
     lines.append("};")
     table[(name, w)] = name
+# Holiday symbols: assets/holidays/<holiday id>_30x30.png -> shown instead of the house
+HOL = os.path.join(ROOT, "assets", "holidays")
+hol = []
+for fn in sorted(os.listdir(HOL)) if os.path.isdir(HOL) else []:
+    m = re.fullmatch(r"([a-z0-9]+)_30x30\.png", fn)
+    if not m:
+        continue
+    data = pack(ink(os.path.join(HOL, fn), 30, 30))
+    var = f"HOL_{m.group(1).upper()}"
+    lines.append(f"static const uint8_t {var}[] PROGMEM = {{")
+    for i in range(0, len(data), 16):
+        lines.append("  " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ",")
+    lines.append("};")
+    hol.append((m.group(1), var))
+lines.append("struct HolidayIcon { const char *id; const uint8_t *bmp; };  // 30 x 30")
+lines.append("static const HolidayIcon HOLIDAY_ICONS[] = {")
+for hid, var in hol:
+    lines.append(f'  {{"{hid}", {var}}},')
+lines.append("  {nullptr, nullptr}};")
 lines.append("")
 with open(OUT, "w") as f:
     f.write("\n".join(lines))

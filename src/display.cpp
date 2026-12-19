@@ -187,7 +187,7 @@ static void drawLandscape(Adafruit_GFX &g, const ScreenState &s) {
   handLineH(g, 4, SPLIT_X - 8, 77, s.dividerSeed);
 
   // ---- indoor (prominent) ----
-  drawHouse(g, 5, 86, 30);
+  drawHouseOrHoliday(g, 5, 86, s.holidayIcon);
   if (s.indoor.ok) {
     float t = s.indoor.tempC;
     if (s.fahrenheit) t = t * 9.0f / 5.0f + 32.0f;
@@ -279,7 +279,7 @@ static void drawPortrait(Adafruit_GFX &g, const ScreenState &s) {
   handLineH(g, 4, W - 5, 139, s.dividerSeed);
 
   // ---- indoor ----
-  drawHouse(g, 4, 144, 30);
+  drawHouseOrHoliday(g, 4, 144, s.holidayIcon);
   if (s.indoor.ok) {
     float t = s.indoor.tempC;
     if (s.fahrenheit) t = t * 9.0f / 5.0f + 32.0f;
