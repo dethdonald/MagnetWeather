@@ -15,6 +15,8 @@
 #include "updater.h"
 #include "weather.h"
 #include "web_page.h"
+#include "web_holidays.h"
+#include "holidays.h"
 
 static WebServer server(80);
 static DNSServer dns;
@@ -309,6 +311,50 @@ static void handleCharged() {
 }
 
 static void handleRoot() { server.send_P(200, "text/html", WEB_PAGE); }
+static void handleHolidayPage() { server.send_P(200, "text/html", HOLIDAY_PAGE); }
+
+static void handleHolidaysGet() {
+  JsonDocument d;
+  holidaysToJson(d);
+  sendJson(d);
+}
+
+static void (*previewDraw)() = nullptr;
+static bool previewActive = false;
+void portalSetPreview(void (*draw)()) { previewDraw = draw; }
+
+// Try a date on the real screen: {"y":2026,"m":12,"d":25} or {"clear":true}
+static void handleHolidayTest() {
+  JsonDocument b;
+  if (!parseBody(b)) return sendError("Bad request");
+  JsonDocument d;
+  if (b["clear"] | false) {
+    holidaysPreviewDate(0, 0, 0);
+    previewActive = false;
+    shownStaIp = "-";  // put the setup screen back
+    redrawSetupScreen();
+  } else {
+    int y = b["y"] | 0, m = b["m"] | 0, dd = b["d"] | 0;
+    if (y < 2000 || m < 1 || m > 12 || dd < 1 || dd > 31) return sendError("Pick a date");
+    if (!previewDraw) return sendError("Preview isn't available");
+    holidaysPreviewDate(y, m, dd);
+    previewActive = true;
+    previewDraw();
+    const char *t = holidayToday();
+    d["text"] = t ? t : "";
+  }
+  d["ok"] = true;
+  sendJson(d);
+}
+
+static void handleHolidaysSave() {
+  JsonDocument b;
+  if (!parseBody(b)) return sendError("Bad request");
+  if (!holidaysFromJson(b["items"])) return sendError("Couldn't save (too many or too long?)");
+  JsonDocument d;
+  d["ok"] = true;
+  sendJson(d);
+}
 
 static void handleNotFound() {
   // Captive portal: send every unknown URL to the setup page
@@ -337,6 +383,10 @@ void runSetupMode() {
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/api/state", HTTP_GET, handleState);
+  server.on("/holidays", HTTP_GET, handleHolidayPage);
+  server.on("/api/holidays", HTTP_GET, handleHolidaysGet);
+  server.on("/api/holidays", HTTP_POST, handleHolidaysSave);
+  server.on("/api/holidays/test", HTTP_POST, handleHolidayTest);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/connect", HTTP_POST, handleConnect);
   server.on("/api/geocode", HTTP_GET, handleGeocode);
@@ -366,7 +416,7 @@ void runSetupMode() {
     if (installPending) doInstall();
     if (millis() - lastScreenCheck > 5000) {
       lastScreenCheck = millis();
-      redrawSetupScreen();  // only refreshes if the home Wi-Fi IP changed
+      if (!previewActive) redrawSetupScreen();  // only refreshes if the home Wi-Fi IP changed
     }
     if (restartAt && (int32_t)(millis() - restartAt) > 0) {
       battlifeAccount(millis(), 0);  // setup mode keeps Wi-Fi on: count it
