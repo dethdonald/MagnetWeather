@@ -13,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      release: ${{ steps.ver.outputs.release }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,3 +88,27 @@ jobs:
             firmware.bin
             weather-magnet-full.bin
           generate_release_notes: true
+
+  # Windows app for sending messages to the magnet (tools/magnet-message)
+  pc-app:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build MagnetMessage.exe
+        run: |
+          pip install pyinstaller
+          pyinstaller --onefile --windowed --name MagnetMessage tools/magnet-message/magnet_message.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MagnetMessage-${{ needs.build.outputs.version }}
+          path: dist/MagnetMessage.exe
+      - name: Add to the release
+        if: startsWith(github.ref, 'refs/tags/v') || needs.build.outputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.version }}
+          files: dist/MagnetMessage.exe

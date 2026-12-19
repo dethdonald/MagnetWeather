@@ -93,6 +93,7 @@ static void handleState() {
   s["battMah"] = settings.battMah;
   s["sleepUa"] = settings.sleepUa;
   s["repo"] = settings.githubRepo;
+  s["gist"] = settings.msgGist;
   s["hasToken"] = settings.githubToken.length() > 0;
   s["autoUpdate"] = settings.autoUpdate;
   s["rotation"] = settings.rotation;
@@ -192,6 +193,7 @@ static void handleSave() {
   if (!b["battMah"].isNull()) settings.battMah = constrain((int)b["battMah"], 100, 10000);
   if (!b["sleepUa"].isNull()) settings.sleepUa = constrain((int)b["sleepUa"], 5, 5000);
   if (b["repo"].is<const char *>()) settings.githubRepo = b["repo"].as<String>();
+  if (b["gist"].is<const char *>()) settings.msgGist = b["gist"].as<String>();
   String tok = b["tok"] | "";
   if (tok.length()) settings.githubToken = tok;
   if (!b["autoUpdate"].isNull()) settings.autoUpdate = b["autoUpdate"];

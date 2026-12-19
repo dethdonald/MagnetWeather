@@ -74,6 +74,22 @@ without using Wi-Fi, and the orientation is remembered. It can also be set under
 
 <img src="docs/screen-portrait.png" width="150" alt="portrait layout">
 
+## Messages
+
+Put a short message in the top bar from anywhere, with an expiry time.
+
+1. Download **MagnetMessage.exe** from the latest release (or run
+   `python tools/magnet-message/magnet_message.py`).
+2. First run: paste a GitHub token with only the **gist** scope (github.com > Settings >
+   Developer settings > Personal access tokens > Tokens (classic)). The app makes a secret
+   gist and shows its ID.
+3. Enter that ID on the magnet's setup page under **Messages** and press Save.
+4. Type a message, pick how long it stays, press **Send to magnet**.
+
+The magnet picks it up at its next weather refresh and takes it down when it expires
+(it wakes for that if needed). About 30 characters fit; longer ones are cut short. The
+charge warning, when it shows, takes the bar instead.
+
 ## Charge warning
 
 The screen shows **Charge me in ~N days** when the battery is expected to run out

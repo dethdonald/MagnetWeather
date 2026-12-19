@@ -24,6 +24,7 @@ struct Settings {
   uint16_t sleepUa = 150;      // board current while asleep (measure it to improve estimates)
   String githubRepo;           // "owner/repo"
   String githubToken;          // only needed for private repos
+  String msgGist;              // gist holding the remote message (ID or URL)
   bool autoUpdate = true;
   bool dark = false;           // white text on black
   uint8_t rotation = 0;        // 0 landscape, 1 portrait, 2 landscape flipped, 3 portrait flipped
