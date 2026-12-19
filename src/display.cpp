@@ -1,4 +1,5 @@
 #include "display.h"
+#include "message.h"
 #include <initializer_list>
 #include <math.h>
 #include <stdio.h>
@@ -108,6 +109,33 @@ static void handLineV(Adafruit_GFX &g, int x, int y0, int y1, uint32_t seed) {
   }
 }
 
+static const GFXfont *fitFont(Adafruit_GFX &g, const char *str, int maxW,
+                              std::initializer_list<const GFXfont *> fonts);
+
+// Black bar across the top with white text: the larger font if it fits, then the
+// narrower one, then cut short with "..".
+static void topBar(Adafruit_GFX &g, const char *text, int w) {
+  g.fillRoundRect(0, 0, w, 14, 3, BLK);
+  const int room = w - 6;
+  const GFXfont *f = fitFont(g, text, room, {&HandSmall, &HandForecast});
+  char buf[MESSAGE_MAX + 4];
+  strlcpy(buf, text, sizeof buf);
+  if (textWidth(g, f, buf) > room) {
+    size_t n = strlen(buf);
+    while (n > 1) {
+      buf[--n] = 0;
+      while (n > 1 && buf[n - 1] == ' ') buf[--n] = 0;
+      char t[MESSAGE_MAX + 4];
+      snprintf(t, sizeof t, "%s..", buf);
+      if (textWidth(g, f, t) <= room) {
+        strlcpy(buf, t, sizeof buf);
+        break;
+      }
+    }
+  }
+  textCenter(g, f, w / 2, 11, buf, WHT);
+}
+
 static void drawLandscape(Adafruit_GFX &g, const ScreenState &s) {
   g.fillScreen(WHT);
   static const WeatherData kEmpty{};
@@ -115,12 +143,9 @@ static void drawLandscape(Adafruit_GFX &g, const ScreenState &s) {
   bool haveWx = w.valid;
   char buf[48];
 
-  // ---- top strip: only for the charge warning or an "offline" note ----
-  if (s.warning) {
-    g.fillRoundRect(0, 0, SPLIT_X - 3, 14, 3, BLK);
-    // Gaegu if it fits, otherwise the narrower Comic Neue
-    const GFXfont *bf = textWidth(g, &HandSmall, s.warning) <= SPLIT_X - 9 ? &HandSmall : &HandForecast;
-    textCenter(g, bf, (SPLIT_X - 3) / 2, 11, s.warning, WHT);
+  // ---- top strip: charge warning, remote message, or an "offline" note ----
+  if (s.warning || s.message) {
+    topBar(g, s.warning ? s.warning : s.message, SPLIT_X - 3);
   } else if (haveWx && s.stale) {
     textRight(g, &HandSmall, SPLIT_X - 5, 11, "offline");
   }
@@ -217,10 +242,8 @@ static void drawPortrait(Adafruit_GFX &g, const ScreenState &s) {
   char buf[48];
 
   // ---- top strip ----
-  if (s.warning) {
-    g.fillRoundRect(0, 0, W, 14, 3, BLK);
-    const GFXfont *bf = fitFont(g, s.warning, W - 6, {&HandSmall, &HandForecast});
-    textCenter(g, bf, W / 2, 11, s.warning, WHT);
+  if (s.warning || s.message) {
+    topBar(g, s.warning ? s.warning : s.message, W);
   } else if (haveWx && s.stale) {
     textRight(g, &HandSmall, W - 4, 11, "offline");
   }

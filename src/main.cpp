@@ -13,6 +13,7 @@
 #include <time.h>
 #include "battlife.h"
 #include "charge.h"
+#include "message.h"
 #include "display.h"
 #include "epd.h"
 #include "net.h"
@@ -106,6 +107,14 @@ static uint32_t nextSleepSeconds(bool fetchOk) {
     return min(retry, interval);
   }
   if (!timeValid()) return interval;
+  // a message that runs out before the next refresh: wake then to take it down
+  uint32_t msgEnd = messageExpiresAt(), now = time(nullptr);
+  if (msgEnd > now && msgEnd - now + 5 < interval) {
+    uint32_t untilEnd = msgEnd - now + 5;
+    int64_t localNow = (int64_t)now + rtcWx.utcOffset;
+    uint32_t regular = interval - (uint32_t)(localNow % interval);
+    if (untilEnd < regular) return max<uint32_t>(untilEnd, 60);
+  }
   int64_t local = (int64_t)time(nullptr) + rtcWx.utcOffset;
   uint32_t secs = interval - (uint32_t)(local % interval);
   if (secs < 120) secs += interval;
@@ -203,6 +212,7 @@ static void drawMain(const IndoorReading &indoor, const BatteryReading &batt, bo
   s.indoor = indoor;
   s.stale = !fetchOk;
   s.warning = rtcWarningShown ? warn : nullptr;
+  s.message = messageActive();
   s.fahrenheit = settings.fahrenheit;
   s.indoorOffset = settings.indoorOffset;
   s.dividerSeed = esp_random();
@@ -323,6 +333,7 @@ void setup() {
       ok = weatherFetch(settings.lat, settings.lon, settings.fahrenheit, fresh);
       if (ok) rtcWx = fresh;
     }
+    messageFetch();
     if (ok) maybeAutoUpdate(batt, battlifeEstimate(batt));
   }
   wifiOff();

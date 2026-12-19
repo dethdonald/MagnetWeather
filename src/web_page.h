@@ -77,6 +77,10 @@ a{color:var(--acc)}
 <div class="msg" id="battMsg"></div>
 </section>
 
+<section><h2>Messages</h2>
+<label>Message gist ID <span style="color:var(--mut)">(from the Magnet Message app)</span></label><input id="gist" placeholder="leave empty for no messages" autocapitalize="off">
+<div class="msg" style="color:var(--mut)">Messages show in the top bar until they expire. New ones appear at the next refresh.</div>
+</section>
 <section><h2>Updates</h2>
 <label>GitHub repository (owner/repo)</label><input id="repo" placeholder="yourname/weather-magnet" autocapitalize="off">
 <label>Access token <span id="tokHint"></span></label><input id="tok" type="password" placeholder="only for private repos">
@@ -109,7 +113,7 @@ async function load(){
  $('units').value=s.fahrenheit?'F':'C';$('rot').value=s.rotation;$('dark').value=s.dark?'1':'0';
  $('interval').value=s.interval;$('qs').value=s.quietStart;$('qe').value=s.quietEnd;
  $('inoff').value=s.indoorOffset;$('warnd').value=s.warnDays;$('mah').value=s.battMah;$('slpua').value=s.sleepUa;
- $('repo').value=s.repo;$('tokHint').textContent=s.hasToken?'(saved)':'';$('autoup').checked=s.autoUpdate;
+ $('repo').value=s.repo;$('gist').value=s.gist||'';$('tokHint').textContent=s.hasToken?'(saved)':'';$('autoup').checked=s.autoUpdate;
  showStatus();scan();
 }
 function showStatus(){
@@ -168,7 +172,7 @@ function collect(){
  const lat=parseFloat($('lat').value),lon=parseFloat($('lon').value);
  const b={ssid:$('ssid').value,pass:$('pass').value,fahrenheit:$('units').value=='F',
  interval:+$('interval').value,quietStart:+$('qs').value,quietEnd:+$('qe').value,indoorOffset:+$('inoff').value||0,
- warnDays:+$('warnd').value||7,battMah:+$('mah').value||1000,sleepUa:+$('slpua').value||150,repo:$('repo').value.trim(),tok:$('tok').value,autoUpdate:$('autoup').checked,rotation:+$('rot').value,dark:$('dark').value==='1'};
+ warnDays:+$('warnd').value||7,battMah:+$('mah').value||1000,sleepUa:+$('slpua').value||150,repo:$('repo').value.trim(),gist:$('gist').value.trim(),tok:$('tok').value,autoUpdate:$('autoup').checked,rotation:+$('rot').value,dark:$('dark').value==='1'};
  if(pick){b.place=pick.name;if(!pick.pending){b.lat=+pick.lat;b.lon=+pick.lon}else{b.lat=null;b.lon=null}}
  else if(!isNaN(lat)&&!isNaN(lon)){b.lat=lat;b.lon=lon}
  return b}

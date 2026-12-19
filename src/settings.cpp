@@ -21,6 +21,7 @@ void settingsLoad() {
   settings.sleepUa = prefs.getUShort("slpua", 150);
   settings.githubRepo = prefs.getString("repo", DEFAULT_GITHUB_REPO);
   settings.githubToken = prefs.getString("tok", "");
+  settings.msgGist = prefs.getString("gist", "");
   settings.autoUpdate = prefs.getBool("autoup", true);
   settings.rotation = prefs.getUChar("rot", 0) & 3;
   settings.dark = prefs.getBool("dark", false);
@@ -47,6 +48,7 @@ void settingsSave() {
   prefs.putUShort("slpua", settings.sleepUa);
   prefs.putString("repo", settings.githubRepo);
   prefs.putString("tok", settings.githubToken);
+  prefs.putString("gist", settings.msgGist);
   prefs.putBool("autoup", settings.autoUpdate);
   prefs.putUChar("rot", settings.rotation);
   prefs.putBool("dark", settings.dark);
