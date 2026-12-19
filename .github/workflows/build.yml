@@ -100,7 +100,7 @@ jobs:
           python-version: "3.12"
       - name: Build MagnetMessage.exe
         run: |
-          pip install pyinstaller
+          pip install pyinstaller truststore
           pyinstaller --onefile --windowed --name MagnetMessage tools/magnet-message/magnet_message.py
       - uses: actions/upload-artifact@v4
         with:
