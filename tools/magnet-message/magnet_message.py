@@ -7,7 +7,8 @@ First run: paste a GitHub token that can write gists (classic token with only th
 "gist" scope). The app creates the gist and shows its ID - enter that ID on the
 magnet's setup page under Messages.
 
-Runs with plain Python 3 (no extra packages): python magnet_message.py
+Runs with Python 3: python magnet_message.py  (optional: pip install truststore,
+which uses Windows' own certificate checks)
 """
 import json
 import os
@@ -18,6 +19,15 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
 from tkinter import messagebox, ttk
+
+# Check GitHub's certificate with Windows' own certificate system (like a browser does)
+# instead of OpenSSL's: works behind antivirus HTTPS scanning, proxies and missing
+# intermediate certificates. Falls back to the default if truststore isn't installed.
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
 
 APP = "Magnet Message"
 MAX_LEN = 64
