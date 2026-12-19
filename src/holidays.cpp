@@ -78,7 +78,15 @@ static void builtinDate(const Builtin &h, int y, int &m, int &d) {
   }
 }
 
+static int pvY = 0, pvM = 0, pvD = 0;
+void holidaysPreviewDate(int y, int m, int d) { pvY = y; pvM = m; pvD = d; }
+bool holidaysPreviewing() { return pvY != 0; }
+
 static bool localDate(int &y, int &m, int &d) {
+  if (pvY) {
+    y = pvY; m = pvM; d = pvD;
+    return true;
+  }
   time_t now = time(nullptr);
   if (now < 1700000000) return false;
   time_t local = now + utcOffset;
@@ -135,7 +143,10 @@ void holidaysToJson(JsonDocument &out) {
   JsonDocument cfg;
   loadCfg(cfg);
   int y = 2026, m = 1, d = 1;
+  int sy = pvY;
+  pvY = 0;  // list the real next dates, even while previewing
   bool known = localDate(y, m, d);
+  pvY = sy;
   out["today"] = known ? String(y) + "-" + m + "-" + d : String("");
   JsonArray list = out["items"].to<JsonArray>();
   for (size_t i = 0; i < kBuiltinCount; i++) {

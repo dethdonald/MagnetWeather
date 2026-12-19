@@ -215,7 +215,10 @@ static void drawMain(const IndoorReading &indoor, const BatteryReading &batt, bo
   s.warning = rtcWarningShown ? warn : nullptr;
   holidaysSetUtcOffset(rtcWx.utcOffset);
   s.message = messageActive();
-  if (!s.message) s.message = holidayToday();
+  if (!s.message || holidaysPreviewing()) {
+    const char *h = holidayToday();
+    if (h || holidaysPreviewing()) s.message = h;
+  }
   s.fahrenheit = settings.fahrenheit;
   s.indoorOffset = settings.indoorOffset;
   s.dividerSeed = esp_random();
@@ -296,7 +299,10 @@ void setup() {
       }
     }
   }
-  if (setup) runSetupMode();
+  if (setup) {
+    portalSetPreview([] { drawMain(readIndoor(), readBattery(), rtcLastFetchOk, true); });
+    runSetupMode();
+  }
 
   startSafetyTimer();
 

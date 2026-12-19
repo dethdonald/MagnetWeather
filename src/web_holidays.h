@@ -39,6 +39,12 @@ a{color:var(--acc)}
 <main>
 <section><h2>On the day</h2>
 <div class="msg" style="color:var(--mut);margin-top:0">The top bar shows your text all day. A message from the Magnet Message app or the charge warning comes first. About 30 characters fit.</div></section>
+<section><h2>Try it on the screen</h2>
+<label>Pretend today is</label>
+<div class="row"><select id="tsel" onchange="$('tdate').style.display=this.value==='pick'?'block':'none'"></select></div>
+<input type="date" id="tdate" style="display:none;margin-top:8px">
+<div class="row" style="margin-top:10px"><button onclick="tryIt()">Show on the magnet</button><button onclick="tryClear()">Back to setup screen</button></div>
+<div class="msg" id="tmsg" style="color:var(--mut)">Save first to try changed text. The screen takes a few seconds.</div></section>
 <section><h2>Standard holidays</h2><div id="std">Loading…</div></section>
 <section><h2>Your own dates</h2><div id="cus"></div>
 <button onclick="addCustom()" style="margin-top:10px">+ Add a date</button></section>
@@ -68,10 +74,19 @@ function row(it,i){
   <input type="number" min="1" max="31" value="${it.d}" onchange="items[${i}].d=+this.value"></div>
   <input class="txt" maxlength="40" value="${esc(it.text)}" placeholder="What the top bar says" oninput="items[${i}].text=this.value;$('c${i}').textContent=counter(${i})">
   <div class="small"><span id="c${i}">${counter(i)}</span></div></div>`}
+function tsel(){const cur=$('tsel').value;let o='';items.forEach((it,i)=>{if(it.custom&&!it.text)return;
+ const y=it.custom?new Date().getFullYear():it.y;o+=`<option value="${y}-${it.m}-${it.d}">${esc(it.custom?(it.name||it.text):it.name)} (${MON[it.m-1]} ${it.d})</option>`});
+ o+='<option value="pick">Another date…</option>';$('tsel').innerHTML=o;if(cur)$('tsel').value=cur}
+async function tryIt(){let v=$('tsel').value;if(v==='pick'){v=$('tdate').value;if(!v){$('tmsg').textContent='Pick a date first.';return}}
+ const [y,m,d]=v.split('-').map(Number);$('tmsg').textContent='Drawing…';
+ const r=await fetch('/api/holidays/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({y,m,d})});
+ const j=await r.json().catch(()=>({error:'No answer'}));
+ $('tmsg').textContent=j.ok?(j.text?'Showing: "'+j.text+'"':'No holiday on that date: the top bar is empty.'):(j.error||'Failed')}
+async function tryClear(){await fetch('/api/holidays/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"clear":true}'});$('tmsg').textContent='Back to the setup screen.'}
 function draw(){let a='',b='';items.forEach((it,i)=>{if(it.custom)b+=row(it,i);else a+=row(it,i)});
  $('std').innerHTML=a;$('cus').innerHTML=b||'<div class="msg" style="color:var(--mut)">Birthdays, anniversaries, anything yearly.</div>'}
 function addCustom(){if(items.filter(x=>x.custom).length>=30)return;const n=new Date();items.push({custom:true,name:'',text:'',m:n.getMonth()+1,d:n.getDate(),on:true});draw()}
-async function load(){const r=await fetch('/api/holidays');const j=await r.json();items=j.items||[];draw()}
+async function load(){const r=await fetch('/api/holidays');const j=await r.json();items=j.items||[];draw();tsel()}
 async function save(){
  for(const it of items)if(it.custom&&!it.text.trim()){$('msg').textContent='Give each of your dates some text for the top bar.';$('msg').className='msg bad';return}
  $('save').disabled=true;$('msg').textContent='Saving…';$('msg').className='msg';
